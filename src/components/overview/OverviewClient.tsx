@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { VaultShell } from "@/components/layout/VaultShell";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { InputField } from "@/components/ui/InputField";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
+import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
 import { formatDayShort, formatMonthLong, formatMonthShort } from "@/lib/date";
-import { formatInrFromPaise } from "@/lib/money";
+import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { OverviewSummaryDTO } from "@/services/overview.service";
 import type { PersonDTO } from "@/services/people.service";
@@ -34,6 +36,12 @@ export function OverviewClient({
   const [loadingMonth, setLoadingMonth] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
+  const [reserveModalOpen, setReserveModalOpen] = useState(false);
+  const [reserveRupees, setReserveRupees] = useState(
+    paiseToDecimalString(initialOverview.safeToSpend.monthlyReservePaise)
+  );
+  const [reserveSaving, setReserveSaving] = useState(false);
+  const [reserveError, setReserveError] = useState<string | null>(null);
 
   const maskOrFormat = (paise: number, options?: { showPositiveSign?: boolean }) =>
     amountsHidden ? "₹••••••" : formatInrFromPaise(paise, options);
@@ -76,11 +84,46 @@ export function OverviewClient({
     setSheetOpen(true);
   }
 
+  function openReserveModal() {
+    setReserveRupees(
+      paiseToDecimalString(overview.safeToSpend.monthlyReservePaise)
+    );
+    setReserveError(null);
+    setReserveModalOpen(true);
+  }
+
+  async function handleSaveReserve(e: FormEvent) {
+    e.preventDefault();
+    setReserveError(null);
+    setReserveSaving(true);
+    try {
+      const res = await fetch("/api/settings/vault", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          monthlyReserveRupees: reserveRupees.trim() || "0",
+        }),
+      });
+      const json = (await res.json()) as { error?: { message?: string } };
+      if (!res.ok) {
+        setReserveError(json.error?.message ?? "Could not update monthly reserve.");
+        return;
+      }
+      setReserveModalOpen(false);
+      await refreshOverview(overview.month);
+    } catch {
+      setReserveError("Network error while saving monthly reserve.");
+    } finally {
+      setReserveSaving(false);
+    }
+  }
+
   const monthShort = formatMonthShort(overview.month);
   const monthLong = formatMonthLong(overview.month);
   const shortMonthName = monthShort.split(" ")[0] ?? monthShort;
 
   const {
+    safeToSpend,
     monthSummary,
     moneyToCollect,
     dailySpendSeries,
@@ -225,6 +268,67 @@ export function OverviewClient({
               <span className="font-body text-body-sm text-text-secondary hidden sm:inline">
                 {monthSummary.transactionCount} entries
               </span>
+            </div>
+          </section>
+
+          {/* Safe-to-Spend Strip */}
+          <section className="bg-surface border border-border rounded-lg p-lg md:p-xl flex flex-col gap-md">
+            <div className="flex flex-wrap items-center justify-between gap-sm">
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  SAFE-TO-SPEND · {safeToSpend.remainingDaysInMonth} DAY
+                  {safeToSpend.remainingDaysInMonth === 1 ? "" : "S"} LEFT
+                </span>
+                <div className="flex flex-wrap items-baseline gap-md">
+                  <span
+                    className={`font-mono text-headline-md md:text-headline-lg tabular-nums ${
+                      safeToSpend.dailySafeToSpendPaise >= 0
+                        ? "text-primary"
+                        : "text-negative"
+                    }`}
+                  >
+                    {maskOrFormat(safeToSpend.dailySafeToSpendPaise)} / day
+                  </span>
+                  <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
+                    Safe balance: {maskOrFormat(safeToSpend.totalSafeBalancePaise)}
+                  </span>
+                </div>
+              </div>
+
+              <Button
+                variant="secondary"
+                leadingIcon="tune"
+                onClick={openReserveModal}
+              >
+                <span>Set reserve</span>
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-md pt-md border-t border-border font-mono text-mono-sm tabular-nums">
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  SPENDABLE ({safeToSpend.spendableAccountCount} ACCTS)
+                </span>
+                <span className="text-on-surface">
+                  {maskOrFormat(safeToSpend.spendableBalancePaise)}
+                </span>
+              </div>
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  MONTHLY RESERVE
+                </span>
+                <span className="text-text-secondary">
+                  −{maskOrFormat(safeToSpend.monthlyReservePaise)}
+                </span>
+              </div>
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  KNOWN OBLIGATIONS (I OWE)
+                </span>
+                <span className="text-warning">
+                  −{maskOrFormat(safeToSpend.knownObligationsPaise)}
+                </span>
+              </div>
             </div>
           </section>
 
@@ -568,6 +672,38 @@ export function OverviewClient({
         initialTransaction={editingTx}
         onSaved={() => void refreshOverview(overview.month)}
       />
+
+      <ResponsiveOverlay
+        open={reserveModalOpen}
+        onClose={() => setReserveModalOpen(false)}
+        title="Monthly Reserve"
+        subtitle="Set aside cash excluded from Safe-to-Spend; money owed to you is already excluded."
+      >
+        <form onSubmit={handleSaveReserve} className="flex flex-col gap-lg" noValidate>
+          <InputField
+            label="Monthly reserve (INR)"
+            placeholder="0.00"
+            value={reserveRupees}
+            onChange={(e) => setReserveRupees(e.target.value)}
+            monospace
+          />
+
+          {reserveError ? (
+            <p role="alert" className="font-body text-body-sm text-negative">
+              {reserveError}
+            </p>
+          ) : null}
+
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={reserveSaving}
+            className="w-full min-h-[44px]"
+          >
+            <span>{reserveSaving ? "Saving…" : "Save reserve"}</span>
+          </Button>
+        </form>
+      </ResponsiveOverlay>
     </VaultShell>
   );
 }

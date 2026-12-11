@@ -104,6 +104,10 @@ Open `http://localhost:3000`. Unauthenticated requests redirect to `/login`.
 - `GET /api/settlements/people/[personId]` — Per-person share & settlement allocation breakdown
 - `GET /api/reconciliation` / `POST /api/reconciliation` — Opening balance reconciliation report, latest import batch summary, and pending import review items
 - `GET /api/merge/review` / `POST /api/merge/review/[id]` — Expenses workbook merge review queue and manual resolution (`MERGE_INTO_TRANSACTION`, `CREATE_NEW`, `DISMISS`)
+- `GET /api/trips` / `POST /api/trips` — Trip/event listing (seeded from workbook history) and creation
+- `GET /api/transactions/export?month=YYYY-MM&accountId=...&categoryId=...` — CSV export with readable INR amounts from integer paise
+- `GET /api/settings/vault` / `PATCH /api/settings/vault` — Monthly reserve setting for Safe-to-Spend
+- `GET /api/accounts/[id]/adjustments` / `POST /api/accounts/[id]/adjustments` — Account history and internal reconciliation adjustments with required notes
 
 ---
 

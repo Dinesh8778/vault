@@ -10,6 +10,7 @@ export const createAccountSchema = z
     subtitle: z.string().trim().max(80).nullable().optional(),
     openingBalancePaise: integerPaiseSchema.optional(),
     openingBalanceRupees: rupeeStringToPaiseSchema.optional(),
+    countsAsSpendable: z.boolean().optional().default(true),
   })
   .superRefine((data, ctx) => {
     if (
@@ -27,6 +28,7 @@ export const createAccountSchema = z
     type: data.type,
     subtitle: data.subtitle ?? null,
     openingBalancePaise: data.openingBalancePaise ?? data.openingBalanceRupees ?? 0n,
+    countsAsSpendable: data.countsAsSpendable,
   }));
 
 export const updateAccountSchema = z
@@ -36,6 +38,7 @@ export const updateAccountSchema = z
     subtitle: z.string().trim().max(80).nullable().optional(),
     openingBalancePaise: integerPaiseSchema.optional(),
     openingBalanceRupees: rupeeStringToPaiseSchema.optional(),
+    countsAsSpendable: z.boolean().optional(),
     isActive: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(1000).optional(),
   })

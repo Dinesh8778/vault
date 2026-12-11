@@ -56,17 +56,40 @@ model Account {
   realBalancePaise       BigInt?   @db.BigInt
   realBalanceUpdatedAt   DateTime?
   requiresReconciliation Boolean   @default(true)
+  countsAsSpendable      Boolean   @default(true)
   currency               String    @default("INR")
   isActive               Boolean   @default(true)
   sortOrder              Int       @default(0)
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
-  transactions      Transaction[] @relation("PrimaryAccountTransactions")
-  incomingTransfers Transaction[] @relation("TransferTargetTransactions")
+  transactions      Transaction[]       @relation("PrimaryAccountTransactions")
+  incomingTransfers Transaction[]       @relation("TransferTargetTransactions")
   settlements       Settlement[]
+  adjustments       AccountAdjustment[]
 
   @@index([isActive, sortOrder])
+}
+
+model VaultSettings {
+  id                  String   @id @default("default")
+  monthlyReservePaise BigInt   @default(0) @db.BigInt
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model AccountAdjustment {
+  id          String   @id @default(cuid())
+  accountId   String
+  amountPaise BigInt   @db.BigInt
+  note        String
+  occurredAt  DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, occurredAt(sort: Desc)])
 }
 
 model Category {

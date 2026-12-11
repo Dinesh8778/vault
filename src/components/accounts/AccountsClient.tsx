@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { VaultShell } from "@/components/layout/VaultShell";
 import { Badge } from "@/components/ui/Badge";
@@ -7,13 +8,15 @@ import { Button } from "@/components/ui/Button";
 import { InputField } from "@/components/ui/InputField";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
-import { formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatDateFull, formatMonthLong, formatMonthShort } from "@/lib/date";
 import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { AccountAdjustmentDTO } from "@/services/adjustments.service";
 
 export interface AccountsClientProps {
   initialAccounts: AccountWithBalanceDTO[];
   initialTotalPaise: number;
+  initialAdjustments?: AccountAdjustmentDTO[];
   currentMonth: string;
   ownerInitials: string;
 }
@@ -21,11 +24,14 @@ export interface AccountsClientProps {
 export function AccountsClient({
   initialAccounts,
   initialTotalPaise,
+  initialAdjustments = [],
   currentMonth,
   ownerInitials,
 }: AccountsClientProps) {
   const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
   const [totalBalancePaise, setTotalBalancePaise] = useState(initialTotalPaise);
+  const [adjustments, setAdjustments] =
+    useState<AccountAdjustmentDTO[]>(initialAdjustments);
   const [balancesHidden, setBalancesHidden] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -36,8 +42,21 @@ export function AccountsClient({
   const [type, setType] = useState<"BANK" | "CASH" | "WALLET" | "TELECOM">("BANK");
   const [subtitle, setSubtitle] = useState("");
   const [openingRupees, setOpeningRupees] = useState("0.00");
+  const [countsAsSpendable, setCountsAsSpendable] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Reconciliation modal state
+  const [reconcileAccount, setReconcileAccount] =
+    useState<AccountWithBalanceDTO | null>(null);
+  const [adjMode, setAdjMode] = useState<"MATCH_REAL_BALANCE" | "DIRECT_DELTA">(
+    "MATCH_REAL_BALANCE"
+  );
+  const [adjAmount, setAdjAmount] = useState("");
+  const [adjNote, setAdjNote] = useState("");
+  const [adjDate, setAdjDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [adjSaving, setAdjSaving] = useState(false);
+  const [adjError, setAdjError] = useState<string | null>(null);
 
   const maskOrFormat = (paise: number, options?: { showPositiveSign?: boolean }) =>
     balancesHidden ? "₹••••••" : formatInrFromPaise(paise, options);
@@ -60,6 +79,7 @@ export function AccountsClient({
     setType("BANK");
     setSubtitle("");
     setOpeningRupees("0.00");
+    setCountsAsSpendable(true);
     setFormError(null);
     setModalOpen(true);
   }
@@ -70,8 +90,73 @@ export function AccountsClient({
     setType(account.type);
     setSubtitle(account.subtitle ?? "");
     setOpeningRupees(paiseToDecimalString(account.openingBalancePaise));
+    setCountsAsSpendable(account.countsAsSpendable);
     setFormError(null);
     setModalOpen(true);
+  }
+
+  function openReconcileAccount(account: AccountWithBalanceDTO) {
+    setReconcileAccount(account);
+    setAdjMode("MATCH_REAL_BALANCE");
+    setAdjAmount(paiseToDecimalString(account.balancePaise));
+    setAdjNote("");
+    setAdjDate(new Date().toISOString().slice(0, 10));
+    setAdjError(null);
+  }
+
+  async function handleSaveAdjustment(event: FormEvent) {
+    event.preventDefault();
+    if (!reconcileAccount) return;
+    setAdjError(null);
+    if (!adjNote.trim()) {
+      setAdjError("A reconciliation note is required for every adjustment.");
+      return;
+    }
+
+    setAdjSaving(true);
+    try {
+      const payload =
+        adjMode === "MATCH_REAL_BALANCE"
+          ? {
+              mode: adjMode,
+              targetRealBalanceRupees: adjAmount.trim(),
+              note: adjNote.trim(),
+              occurredAt: adjDate,
+            }
+          : {
+              mode: adjMode,
+              amountRupees: adjAmount.trim(),
+              note: adjNote.trim(),
+              occurredAt: adjDate,
+            };
+
+      const res = await fetch(
+        `/api/accounts/${reconcileAccount.id}/adjustments`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+      );
+      const json = (await res.json()) as {
+        adjustment?: AccountAdjustmentDTO;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setAdjError(json.error?.message ?? "Could not save adjustment.");
+        return;
+      }
+
+      if (json.adjustment) {
+        setAdjustments((prev) => [json.adjustment!, ...prev]);
+      }
+      await refreshAccounts();
+      setReconcileAccount(null);
+    } catch {
+      setAdjError("Network error while recording adjustment.");
+    } finally {
+      setAdjSaving(false);
+    }
   }
 
   async function handleSaveAccount(event: FormEvent) {
@@ -89,6 +174,7 @@ export function AccountsClient({
         type,
         subtitle: subtitle.trim() || null,
         openingBalanceRupees: openingRupees.trim() || "0",
+        countsAsSpendable,
       };
 
       const url = editingAccount
@@ -193,9 +279,15 @@ export function AccountsClient({
                   </span>
                   <div className="flex flex-col gap-xs">
                     <div className="flex items-center gap-sm">
-                      <span className="font-title text-title-md text-on-surface">
+                      <Link
+                        href={`/accounts/${account.id}`}
+                        className="font-title text-title-md text-on-surface hover:text-primary"
+                      >
                         {account.name}
-                      </span>
+                      </Link>
+                      {!account.countsAsSpendable ? (
+                        <Badge variant="neutral">Non-spendable</Badge>
+                      ) : null}
                       {!account.isActive ? (
                         <Badge variant="neutral">Archived</Badge>
                       ) : null}
@@ -203,6 +295,9 @@ export function AccountsClient({
                     <span className="font-body text-body-sm text-text-secondary">
                       {account.subtitle ?? account.type} · {account.transactionCount}{" "}
                       entries
+                      {account.adjustmentsPaise !== 0
+                        ? ` · Adj ${maskOrFormat(account.adjustmentsPaise, { showPositiveSign: true })}`
+                        : ""}
                     </span>
                   </div>
                 </div>
@@ -243,6 +338,15 @@ export function AccountsClient({
                   <div className="flex items-center gap-xs">
                     <button
                       type="button"
+                      onClick={() => openReconcileAccount(account)}
+                      aria-label={`Reconcile ${account.name}`}
+                      title="Reconcile / Adjust balance"
+                      className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-primary hover:bg-surface-hover"
+                    >
+                      <MaterialIcon name="balance" size={16} />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openEditAccount(account)}
                       aria-label={`Edit ${account.name}`}
                       className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface hover:bg-surface-hover"
@@ -272,6 +376,43 @@ export function AccountsClient({
           })}
         </section>
       )}
+
+      {/* Reconciliation Adjustments Log */}
+      {adjustments.length > 0 ? (
+        <section className="bg-surface border border-border rounded-lg overflow-hidden">
+          <div className="px-xl py-lg border-b border-border flex items-center justify-between">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              RECONCILIATION ADJUSTMENTS ({adjustments.length})
+            </span>
+          </div>
+          <div className="divide-y divide-border">
+            {adjustments.slice(0, 15).map((adj) => (
+              <div
+                key={adj.id}
+                className="px-xl py-md flex flex-wrap items-center justify-between gap-md"
+              >
+                <div className="flex flex-col gap-xs min-w-0">
+                  <div className="flex items-center gap-xs">
+                    <Badge variant="warning">Adjustment</Badge>
+                    <Link
+                      href={`/accounts/${adj.accountId}`}
+                      className="font-body text-body-md text-on-surface hover:text-primary"
+                    >
+                      {adj.accountName}
+                    </Link>
+                  </div>
+                  <span className="font-body text-body-sm text-text-secondary">
+                    {formatDateFull(adj.occurredAt)} · {adj.note}
+                  </span>
+                </div>
+                <span className="font-mono text-mono-md text-warning tabular-nums shrink-0">
+                  {maskOrFormat(adj.amountPaise, { showPositiveSign: true })}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <ResponsiveOverlay
         open={modalOpen}
@@ -320,6 +461,18 @@ export function AccountsClient({
             monospace
           />
 
+          <label className="flex items-center justify-between gap-md py-xs cursor-pointer">
+            <span className="font-body text-body-sm text-on-surface">
+              Count balance in Safe-to-Spend
+            </span>
+            <input
+              type="checkbox"
+              checked={countsAsSpendable}
+              onChange={(e) => setCountsAsSpendable(e.target.checked)}
+              className="w-5 h-5 rounded border-border bg-surface-raised text-primary"
+            />
+          </label>
+
           {formError ? (
             <p role="alert" className="font-body text-body-sm text-negative">
               {formError}
@@ -335,6 +488,89 @@ export function AccountsClient({
             <span>{saving ? "Saving…" : editingAccount ? "Save changes" : "Create account"}</span>
           </Button>
         </form>
+      </ResponsiveOverlay>
+
+      {/* Account Reconciliation / Adjustment Drawer */}
+      <ResponsiveOverlay
+        open={Boolean(reconcileAccount)}
+        onClose={() => setReconcileAccount(null)}
+        title={
+          reconcileAccount
+            ? `Reconcile ${reconcileAccount.name}`
+            : "Reconcile Account"
+        }
+        subtitle="Internal adjustment updates balance without appearing as normal income or expense."
+      >
+        {reconcileAccount ? (
+          <form onSubmit={handleSaveAdjustment} className="flex flex-col gap-md" noValidate>
+            <div className="grid grid-cols-2 gap-xs bg-surface-raised border border-border rounded p-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setAdjMode("MATCH_REAL_BALANCE");
+                  setAdjAmount(paiseToDecimalString(reconcileAccount.balancePaise));
+                }}
+                className={
+                  adjMode === "MATCH_REAL_BALANCE"
+                    ? "py-xs rounded-sm bg-surface-hover text-primary font-label text-label-xs font-semibold min-h-[34px]"
+                    : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
+                }
+              >
+                Match Real Balance
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdjMode("DIRECT_DELTA");
+                  setAdjAmount("");
+                }}
+                className={
+                  adjMode === "DIRECT_DELTA"
+                    ? "py-xs rounded-sm bg-surface-hover text-primary font-label text-label-xs font-semibold min-h-[34px]"
+                    : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
+                }
+              >
+                Direct Adjustment (+/-)
+              </button>
+            </div>
+
+            <InputField
+              label={
+                adjMode === "MATCH_REAL_BALANCE"
+                  ? `Real balance (current: ${formatInrFromPaise(reconcileAccount.balancePaise)})`
+                  : "Adjustment amount (e.g. +50.00 or -25.00)"
+              }
+              placeholder={adjMode === "MATCH_REAL_BALANCE" ? "0.00" : "-25.00"}
+              value={adjAmount}
+              onChange={(e) => setAdjAmount(e.target.value)}
+              monospace
+            />
+
+            <InputField
+              label="Adjustment date"
+              type="date"
+              value={adjDate}
+              onChange={(e) => setAdjDate(e.target.value)}
+            />
+
+            <InputField
+              label="Required reconciliation note"
+              placeholder="e.g. Verified SBI SMS closing balance"
+              value={adjNote}
+              onChange={(e) => setAdjNote(e.target.value)}
+            />
+
+            {adjError ? (
+              <p role="alert" className="font-body text-body-sm text-negative">
+                {adjError}
+              </p>
+            ) : null}
+
+            <Button type="submit" variant="primary" disabled={adjSaving}>
+              <span>{adjSaving ? "Recording…" : "Record Adjustment"}</span>
+            </Button>
+          </form>
+        ) : null}
       </ResponsiveOverlay>
     </VaultShell>
   );

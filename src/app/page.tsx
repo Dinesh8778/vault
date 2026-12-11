@@ -5,6 +5,7 @@ import { getCurrentMonthString } from "@/services/balance";
 import { listCategoriesHierarchy } from "@/services/categories.service";
 import { getOverviewSummary, type OverviewSummaryDTO } from "@/services/overview.service";
 import { listPeople } from "@/services/people.service";
+import { buildSafeToSpendDTO } from "@/services/safe-to-spend.service";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,12 @@ export default async function OverviewPage() {
   let initialOverview: OverviewSummaryDTO = {
     month: currentMonth,
     totalAvailableBalancePaise: 0,
+    safeToSpend: buildSafeToSpendDTO({
+      month: currentMonth,
+      accounts: [],
+      monthlyReservePaise: 0n,
+      knownObligationsPaise: 0,
+    }),
     monthSummary: {
       incomePaise: 0,
       expensePaise: 0,

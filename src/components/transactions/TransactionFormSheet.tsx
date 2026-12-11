@@ -15,6 +15,7 @@ import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
 import { splitAmountEquallyInPaise } from "@/services/shared";
 import type { TransactionDTO } from "@/services/transactions.service";
+import type { TripDTO } from "@/services/trips.service";
 
 export interface TransactionFormSheetProps {
   open: boolean;
@@ -99,6 +100,9 @@ function TransactionFormContent({
     )?.id ?? "";
 
   const [peopleList, setPeopleList] = useState<PersonDTO[]>([...initialPeople]);
+  const [tripsList, setTripsList] = useState<TripDTO[]>([]);
+  const [newTripName, setNewTripName] = useState("");
+  const [addingTrip, setAddingTrip] = useState(false);
   const [type, setType] = useState<VaultTransactionType>(
     initialTransaction?.type ?? "EXPENSE"
   );
@@ -128,12 +132,14 @@ function TransactionFormContent({
   const [place, setPlace] = useState(initialTransaction?.place ?? "");
   const [fromPlace, setFromPlace] = useState(initialTransaction?.fromPlace ?? "");
   const [toPlace, setToPlace] = useState(initialTransaction?.toPlace ?? "");
+  const [tripId, setTripId] = useState<string>(initialTransaction?.tripId ?? "");
   const [showOptional, setShowOptional] = useState(
     Boolean(
       initialTransaction?.note ||
         initialTransaction?.place ||
         initialTransaction?.fromPlace ||
-        initialTransaction?.toPlace
+        initialTransaction?.toPlace ||
+        initialTransaction?.tripId
     )
   );
 
@@ -206,6 +212,46 @@ function TransactionFormContent({
       cancelled = true;
     };
   }, [initialPeople.length, paidByPersonId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/trips")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { trips?: TripDTO[] } | null) => {
+        if (!cancelled && json?.trips) {
+          setTripsList(json.trips);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleQuickAddTrip() {
+    const trimmed = newTripName.trim();
+    if (!trimmed) return;
+    setAddingTrip(true);
+    try {
+      const res = await fetch("/api/trips", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { trip?: TripDTO };
+        if (json.trip) {
+          setTripsList((prev) =>
+            prev.some((t) => t.id === json.trip!.id) ? prev : [...prev, json.trip!]
+          );
+          setTripId(json.trip.id);
+          setNewTripName("");
+        }
+      }
+    } finally {
+      setAddingTrip(false);
+    }
+  }
 
   const compatibleCategories = categories.filter((c) => {
     if (!c.isActive && c.id !== categoryId) return false;
@@ -443,6 +489,7 @@ function TransactionFormContent({
         place: place.trim() || null,
         fromPlace: fromPlace.trim() || null,
         toPlace: toPlace.trim() || null,
+        tripId: tripId || null,
         ...sharedPayload,
       };
 
@@ -480,6 +527,7 @@ function TransactionFormContent({
         setPlace("");
         setFromPlace("");
         setToPlace("");
+        setTripId("");
         setCustomMyShareRupees("");
         setCustomSharesRupees({});
         amountInputRef.current?.focus();
@@ -933,7 +981,7 @@ function TransactionFormContent({
           className="w-full px-md py-md flex items-center justify-between text-on-surface min-h-[44px]"
         >
           <span className="font-label text-label-md">
-            Optional details (Note, Place, Route)
+            Optional details (Note, Place, Trip, Route)
           </span>
           <MaterialIcon
             name={showOptional ? "expand_less" : "expand_more"}
@@ -973,6 +1021,45 @@ function TransactionFormContent({
                 onChange={(e) => setToPlace(e.target.value)}
                 className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-primary focus:outline-none min-h-[44px]"
               />
+            </div>
+
+            <div className="flex flex-col gap-xs pt-xs border-t border-border">
+              <label className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  Trip / Event
+                </span>
+                <select
+                  aria-label="Trip or Event"
+                  value={tripId}
+                  onChange={(e) => setTripId(e.target.value)}
+                  className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[42px]"
+                >
+                  <option value="">No trip linked</option>
+                  {tripsList.map((trip) => (
+                    <option key={trip.id} value={trip.id}>
+                      {trip.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="flex items-center gap-xs">
+                <input
+                  type="text"
+                  placeholder="New trip name..."
+                  value={newTripName}
+                  onChange={(e) => setNewTripName(e.target.value)}
+                  className="flex-1 bg-surface border border-border rounded px-md py-xs text-body-sm text-on-surface placeholder:text-text-muted focus:border-primary focus:outline-none min-h-[38px]"
+                />
+                <Button
+                  variant="secondary"
+                  disabled={!newTripName.trim() || addingTrip}
+                  onClick={() => void handleQuickAddTrip()}
+                  className="min-h-[38px]"
+                >
+                  <span>{addingTrip ? "Adding…" : "Add trip"}</span>
+                </Button>
+              </div>
             </div>
           </div>
         ) : null}

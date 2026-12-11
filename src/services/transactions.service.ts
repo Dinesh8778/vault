@@ -235,6 +235,20 @@ export async function listTransactions(query: TransactionListQuery): Promise<{
   };
 }
 
+export async function listTransactionsForExport(filters: {
+  month?: string;
+  accountId?: string;
+  categoryId?: string;
+}): Promise<TransactionDTO[]> {
+  const where = buildWhereClause(filters);
+  const rows = await prisma.transaction.findMany({
+    where,
+    include: transactionInclude,
+    orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+  });
+  return rows.map(serializeTransaction);
+}
+
 export async function getTransactionById(id: string): Promise<TransactionDTO> {
   const tx = await prisma.transaction.findFirst({
     where: { id, isDeleted: false },

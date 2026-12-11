@@ -140,6 +140,11 @@ export function TransactionsClient({
 
   const groupedByDate = groupTransactionsByDate(transactions);
   const hasFilters = Boolean(accountId || categoryId);
+  const exportQuery = new URLSearchParams();
+  if (month) exportQuery.set("month", month);
+  if (accountId) exportQuery.set("accountId", accountId);
+  if (categoryId) exportQuery.set("categoryId", categoryId);
+  const exportHref = `/api/transactions/export?${exportQuery.toString()}`;
 
   return (
     <VaultShell
@@ -163,9 +168,19 @@ export function TransactionsClient({
           </p>
         </div>
 
-        <Button variant="primary" leadingIcon="add" onClick={openCreate}>
-          <span>Add entry</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-sm">
+          <a
+            href={exportHref}
+            download
+            className="inline-flex items-center justify-center gap-sm font-body text-label-md rounded transition-colors duration-state-change bg-surface-raised text-on-surface-raised border border-border px-lg py-md min-h-[40px] hover:bg-surface-hover"
+          >
+            <MaterialIcon name="download" size={18} />
+            <span>Export CSV</span>
+          </a>
+          <Button variant="primary" leadingIcon="add" onClick={openCreate}>
+            <span>Add entry</span>
+          </Button>
+        </div>
       </div>
 
       {/* Filters Bar: strictly Month, Account, Category */}
@@ -320,6 +335,7 @@ export function TransactionsClient({
                       tx.fromPlace && tx.toPlace
                         ? `${tx.fromPlace} → ${tx.toPlace}`
                         : null,
+                      tx.tripName,
                       tx.isShared && tx.mySharePaise !== null
                         ? `My share: ${formatInrFromPaise(tx.mySharePaise)}`
                         : null,

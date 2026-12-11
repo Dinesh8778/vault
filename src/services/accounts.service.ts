@@ -20,7 +20,9 @@ export interface AccountWithBalanceDTO {
   transferOutPaise: number;
   settlementReceivedPaise: number;
   settlementPaidPaise: number;
+  adjustmentsPaise: number;
   balancePaise: number;
+  countsAsSpendable: boolean;
   transactionCount: number;
   currency: "INR";
   isActive: boolean;
@@ -71,7 +73,9 @@ function toAccountDTO(
     transferOutPaise: paiseToSafeNumber(breakdown.transferOutPaise),
     settlementReceivedPaise: paiseToSafeNumber(breakdown.settlementReceivedPaise),
     settlementPaidPaise: paiseToSafeNumber(breakdown.settlementPaidPaise),
+    adjustmentsPaise: paiseToSafeNumber(breakdown.adjustmentsPaise),
     balancePaise: paiseToSafeNumber(breakdown.balancePaise),
+    countsAsSpendable: account.countsAsSpendable,
     transactionCount: breakdown.transactionCount,
     currency: "INR",
     isActive: account.isActive,
@@ -88,7 +92,7 @@ export async function listAccountsWithBalances(options?: {
 }> {
   const includeInactive = options?.includeInactive ?? false;
 
-  const [accounts, transactions, settlements] = await Promise.all([
+  const [accounts, transactions, settlements, adjustments] = await Promise.all([
     prisma.account.findMany({
       where: includeInactive ? undefined : { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -114,6 +118,14 @@ export async function listAccountsWithBalances(options?: {
         occurredAt: true,
       },
     }),
+    prisma.accountAdjustment.findMany({
+      select: {
+        id: true,
+        accountId: true,
+        amountPaise: true,
+        occurredAt: true,
+      },
+    }),
   ]);
 
   let totalBalance = 0n;
@@ -121,7 +133,8 @@ export async function listAccountsWithBalances(options?: {
     const breakdown = computeAccountBalanceBreakdown(
       account,
       transactions,
-      settlements
+      settlements,
+      adjustments
     );
     if (account.isActive) {
       totalBalance += breakdown.balancePaise;
@@ -158,11 +171,12 @@ export async function createAccount(
       subtitle: input.subtitle,
       openingBalancePaise: input.openingBalancePaise,
       openingBalanceSet: input.openingBalancePaise !== 0n,
+      countsAsSpendable: input.countsAsSpendable,
       sortOrder: nextSortOrder,
     },
   });
 
-  const breakdown = computeAccountBalanceBreakdown(created, [], []);
+  const breakdown = computeAccountBalanceBreakdown(created, [], [], []);
   return toAccountDTO(created, breakdown);
 }
 
@@ -189,12 +203,16 @@ export async function updateAccount(
       subtitle: input.subtitle !== undefined ? input.subtitle : existing.subtitle,
       openingBalancePaise,
       openingBalanceSet: openingProvided ? true : existing.openingBalanceSet,
+      countsAsSpendable:
+        input.countsAsSpendable !== undefined
+          ? input.countsAsSpendable
+          : existing.countsAsSpendable,
       isActive: input.isActive !== undefined ? input.isActive : existing.isActive,
       sortOrder: input.sortOrder !== undefined ? input.sortOrder : existing.sortOrder,
     },
   });
 
-  const [transactions, settlements] = await Promise.all([
+  const [transactions, settlements, adjustments] = await Promise.all([
     prisma.transaction.findMany({
       where: {
         isDeleted: false,
@@ -220,8 +238,22 @@ export async function updateAccount(
         occurredAt: true,
       },
     }),
+    prisma.accountAdjustment.findMany({
+      where: { accountId: id },
+      select: {
+        id: true,
+        accountId: true,
+        amountPaise: true,
+        occurredAt: true,
+      },
+    }),
   ]);
 
-  const breakdown = computeAccountBalanceBreakdown(updated, transactions, settlements);
+  const breakdown = computeAccountBalanceBreakdown(
+    updated,
+    transactions,
+    settlements,
+    adjustments
+  );
   return toAccountDTO(updated, breakdown);
 }

@@ -27,6 +27,13 @@ export interface BalanceSettlementRecord {
   occurredAt: Date;
 }
 
+export interface BalanceAdjustmentRecord {
+  id: string;
+  accountId: string;
+  amountPaise: bigint;
+  occurredAt: Date;
+}
+
 export interface AccountBalanceBreakdown {
   accountId: string;
   openingBalancePaise: bigint;
@@ -36,6 +43,7 @@ export interface AccountBalanceBreakdown {
   transferOutPaise: bigint;
   settlementReceivedPaise: bigint;
   settlementPaidPaise: bigint;
+  adjustmentsPaise: bigint;
   balancePaise: bigint;
   transactionCount: number;
 }
@@ -83,7 +91,8 @@ export function resolvePersonalExpensePaise(tx: {
 export function computeAccountBalanceBreakdown(
   account: BalanceAccountRecord,
   transactions: ReadonlyArray<BalanceTransactionRecord>,
-  settlements: ReadonlyArray<BalanceSettlementRecord> = []
+  settlements: ReadonlyArray<BalanceSettlementRecord> = [],
+  adjustments: ReadonlyArray<BalanceAdjustmentRecord> = []
 ): AccountBalanceBreakdown {
   let incomePaise = 0n;
   let expensePaise = 0n;
@@ -91,6 +100,7 @@ export function computeAccountBalanceBreakdown(
   let transferOutPaise = 0n;
   let settlementReceivedPaise = 0n;
   let settlementPaidPaise = 0n;
+  let adjustmentsPaise = 0n;
   let transactionCount = 0;
 
   for (const tx of transactions) {
@@ -125,6 +135,11 @@ export function computeAccountBalanceBreakdown(
     }
   }
 
+  for (const adj of adjustments) {
+    if (adj.accountId !== account.id) continue;
+    adjustmentsPaise += adj.amountPaise;
+  }
+
   const balancePaise =
     account.openingBalancePaise +
     incomePaise -
@@ -132,7 +147,8 @@ export function computeAccountBalanceBreakdown(
     transferInPaise -
     transferOutPaise +
     settlementReceivedPaise -
-    settlementPaidPaise;
+    settlementPaidPaise +
+    adjustmentsPaise;
 
   return {
     accountId: account.id,
@@ -143,6 +159,7 @@ export function computeAccountBalanceBreakdown(
     transferOutPaise,
     settlementReceivedPaise,
     settlementPaidPaise,
+    adjustmentsPaise,
     balancePaise,
     transactionCount,
   };

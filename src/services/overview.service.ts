@@ -12,11 +12,17 @@ import {
   getOverviewMoneyToCollect,
   type OverviewMoneyToCollectDTO,
 } from "./settlements.service";
+import {
+  buildSafeToSpendDTO,
+  getVaultSettings,
+  type SafeToSpendDTO,
+} from "./safe-to-spend.service";
 import { serializeTransaction, type TransactionDTO } from "./transactions.service";
 
 export interface OverviewSummaryDTO {
   month: string;
   totalAvailableBalancePaise: number;
+  safeToSpend: SafeToSpendDTO;
   monthSummary: {
     incomePaise: number;
     expensePaise: number;
@@ -41,12 +47,14 @@ export async function getOverviewSummary(month?: string): Promise<OverviewSummar
   const [
     accountsResult,
     moneyToCollect,
+    vaultSettings,
     monthTransactions,
     prevMonthExpenses,
     recentRows,
   ] = await Promise.all([
     listAccountsWithBalances({ includeInactive: false }),
     getOverviewMoneyToCollect(),
+    getVaultSettings(),
     prisma.transaction.findMany({
       where: {
         isDeleted: false,
@@ -111,9 +119,17 @@ export async function getOverviewSummary(month?: string): Promise<OverviewSummar
   const expenseDelta = monthTotals.totalExpensePaise - prevExpenseTotal;
   const dailySeries = computeDailySpendSeries(monthTransactions, year, monthNum);
 
+  const safeToSpend = buildSafeToSpendDTO({
+    month: activeMonth,
+    accounts: accountsResult.accounts,
+    monthlyReservePaise: vaultSettings.monthlyReservePaise,
+    knownObligationsPaise: moneyToCollect.totalYouOwePaise,
+  });
+
   return {
     month: activeMonth,
     totalAvailableBalancePaise: accountsResult.totalAvailableBalancePaise,
+    safeToSpend,
     monthSummary: {
       incomePaise: paiseToSafeNumber(monthTotals.totalIncomePaise),
       expensePaise: paiseToSafeNumber(monthTotals.totalExpensePaise),

@@ -63,3 +63,16 @@ export const EXTRA_SUBCATEGORIES_BY_PARENT_SLUG: Readonly<
   ],
   household: [{ slug: "household-rent", name: "Rent" }],
 };
+
+export const VAULT_SEED_TRIPS = [
+  { slug: "after-pongal-holidays-ten-krr", name: "After Pongal Holidays TEN - KRR" },
+  { slug: "month-end-holiday-1-krr-ten", name: "Month-End Holiday 1 KRR - TEN" },
+  { slug: "after-month-end-holiday-1-ten-krr", name: "After Month-End Holiday 1 TEN - KRR" },
+  { slug: "sick-leave-krr-ten", name: "Sick Leave KRR - TEN" },
+  { slug: "return-of-sick-leave-ten-krr", name: "Return Of Sick Leave TEN - KRR" },
+  { slug: "nideesh-s-sister-engagement", name: "Nideesh's Sister Engagement" },
+  { slug: "month-end-holiday-2-ten-krr", name: "Month-End Holiday 2 TEN - KRR" },
+  { slug: "after-month-end-holiday-2-ten-krr", name: "After Month-End Holiday 2 TEN - KRR" },
+  { slug: "month-end-holiday-3-ten-krr", name: "Month-End Holiday 3 TEN - KRR" },
+  { slug: "after-month-end-holiday-3-ten-krr", name: "After Month-End Holiday 3 TEN - KRR" },
+] as const;
