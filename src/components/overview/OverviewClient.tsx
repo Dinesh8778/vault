@@ -1,0 +1,617 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { VaultShell } from "@/components/layout/VaultShell";
+import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { MaterialIcon } from "@/components/ui/MaterialIcon";
+import { formatDayShort, formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatInrFromPaise } from "@/lib/money";
+import type { CategoryDTO } from "@/services/categories.service";
+import type { OverviewSummaryDTO } from "@/services/overview.service";
+import type { TransactionDTO } from "@/services/transactions.service";
+
+export interface OverviewClientProps {
+  initialOverview: OverviewSummaryDTO;
+  initialCategories: CategoryDTO[];
+  ownerInitials: string;
+}
+
+export function OverviewClient({
+  initialOverview,
+  initialCategories,
+  ownerInitials,
+}: OverviewClientProps) {
+  const [overview, setOverview] = useState<OverviewSummaryDTO>(initialOverview);
+  const [categories, setCategories] = useState<CategoryDTO[]>(initialCategories);
+  const [amountsHidden, setAmountsHidden] = useState(false);
+  const [loadingMonth, setLoadingMonth] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
+
+  const maskOrFormat = (paise: number, options?: { showPositiveSign?: boolean }) =>
+    amountsHidden ? "₹••••••" : formatInrFromPaise(paise, options);
+
+  async function refreshOverview(targetMonth: string = overview.month) {
+    setLoadingMonth(true);
+    try {
+      const [ovRes, catRes] = await Promise.all([
+        fetch(`/api/overview?month=${encodeURIComponent(targetMonth)}`),
+        fetch("/api/categories"),
+      ]);
+      if (ovRes.ok) {
+        const nextOv = (await ovRes.json()) as OverviewSummaryDTO;
+        setOverview(nextOv);
+      }
+      if (catRes.ok) {
+        const nextCat = (await catRes.json()) as { categories?: CategoryDTO[] };
+        if (nextCat.categories) setCategories(nextCat.categories);
+      }
+    } finally {
+      setLoadingMonth(false);
+    }
+  }
+
+  function handleMonthChange(nextMonth: string) {
+    void refreshOverview(nextMonth);
+  }
+
+  function openCreateSheet() {
+    setEditingTx(null);
+    setSheetOpen(true);
+  }
+
+  function openEditSheet(tx: TransactionDTO) {
+    setEditingTx(tx);
+    setSheetOpen(true);
+  }
+
+  const monthShort = formatMonthShort(overview.month);
+  const monthLong = formatMonthLong(overview.month);
+  const shortMonthName = monthShort.split(" ")[0] ?? monthShort;
+
+  const { monthSummary, dailySpendSeries, accounts, recentTransactions } = overview;
+  const maxDailySpend = Math.max(
+    1,
+    ...dailySpendSeries.map((point) => point.amountPaise)
+  );
+  const hasAnySpend = dailySpendSeries.some((point) => point.amountPaise > 0);
+
+  return (
+    <VaultShell
+      activeNavId="overview"
+      ownerInitials={ownerInitials}
+      month={overview.month}
+      monthLabel={monthLong}
+      monthShortLabel={monthShort}
+      onMonthChange={handleMonthChange}
+      onQuickAddOverride={openCreateSheet}
+    >
+      {/* Editorial Asymmetric Split: 8fr Left / 4fr Right */}
+      <div className="grid grid-cols-12 gap-xl items-start">
+        {/* Left Main Area (8 cols) */}
+        <div className="col-span-12 lg:col-span-8 flex flex-col gap-xl">
+          {/* 1. Main Balance Block */}
+          <section className="bg-surface border border-border rounded-lg p-lg md:p-xl flex flex-col gap-md md:gap-lg">
+            <div className="flex items-center justify-between">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                TOTAL AVAILABLE BALANCE
+              </span>
+              <button
+                type="button"
+                onClick={() => setAmountsHidden((prev) => !prev)}
+                aria-label={amountsHidden ? "Show amounts" : "Hide amounts"}
+                className="inline-flex items-center gap-xs text-text-secondary hover:text-on-surface transition-colors duration-state-change px-sm py-xs rounded hover:bg-surface-hover min-h-[36px]"
+              >
+                <MaterialIcon
+                  name={amountsHidden ? "visibility_off" : "visibility"}
+                  size={18}
+                />
+                <span className="font-label text-label-md">
+                  {amountsHidden ? "Show" : "Hide"}
+                </span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-baseline justify-between gap-md">
+              <p className="font-mono text-mono-xl-mobile md:text-display-lg text-on-surface tabular-nums">
+                {maskOrFormat(overview.totalAvailableBalancePaise)}
+              </p>
+
+              <div
+                className={`inline-flex items-center gap-xs px-sm py-xs rounded-sm ${
+                  monthSummary.netCashflowPaise >= 0
+                    ? "bg-positive-tint text-on-positive-tint"
+                    : "bg-negative-tint text-on-negative-tint"
+                }`}
+              >
+                <MaterialIcon
+                  name={
+                    monthSummary.netCashflowPaise >= 0
+                      ? "trending_up"
+                      : "trending_down"
+                  }
+                  size={14}
+                />
+                <span className="font-mono text-mono-sm tabular-nums">
+                  {maskOrFormat(monthSummary.netCashflowPaise, {
+                    showPositiveSign: true,
+                  })}{" "}
+                  net in {shortMonthName}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-md pt-md border-t border-border">
+              <span className="font-body text-body-sm text-text-secondary">
+                Across {accounts.length} active accounts · Transfers excluded from spend
+              </span>
+              <span className="font-mono text-mono-sm text-text-secondary">
+                {loadingMonth ? "Updating…" : monthLong}
+              </span>
+            </div>
+          </section>
+
+          {/* 2. Financial Pulse (4 editorial columns separated by hairlines) */}
+          <section className="bg-surface border border-border rounded-lg grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 divide-x divide-border">
+            <div className="p-md md:p-lg flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                {shortMonthName.toUpperCase()} INCOME
+              </span>
+              <span className="font-mono text-mono-md text-primary tabular-nums">
+                {maskOrFormat(monthSummary.incomePaise)}
+              </span>
+              <span className="font-body text-body-sm text-text-secondary hidden sm:inline">
+                Excludes transfers
+              </span>
+            </div>
+
+            <div className="p-md md:p-lg flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                PERSONAL SPEND
+              </span>
+              <span className="font-mono text-mono-md text-negative tabular-nums">
+                {maskOrFormat(monthSummary.expensePaise)}
+              </span>
+              <span className="font-body text-body-sm text-text-secondary hidden sm:inline">
+                Excludes transfers
+              </span>
+            </div>
+
+            <div className="p-md md:p-lg flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                TRANSFERS
+              </span>
+              <span className="font-mono text-mono-md text-info tabular-nums">
+                {maskOrFormat(monthSummary.transferPaise)}
+              </span>
+              <span className="font-body text-body-sm text-text-secondary hidden sm:inline">
+                Internal movement
+              </span>
+            </div>
+
+            <div className="p-md md:p-lg flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                NET CASHFLOW
+              </span>
+              <span
+                className={`font-mono text-mono-md tabular-nums ${
+                  monthSummary.netCashflowPaise >= 0
+                    ? "text-on-surface"
+                    : "text-negative"
+                }`}
+              >
+                {maskOrFormat(monthSummary.netCashflowPaise, {
+                  showPositiveSign: true,
+                })}
+              </span>
+              <span className="font-body text-body-sm text-text-secondary hidden sm:inline">
+                {monthSummary.transactionCount} entries
+              </span>
+            </div>
+          </section>
+
+          {/* Mobile Quick Accounts Strip */}
+          <section className="flex flex-col gap-sm md:hidden">
+            <div className="flex items-center justify-between">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                ACCOUNTS
+              </span>
+              <Link href="/accounts" className="font-label text-label-md text-primary">
+                All {accounts.length}
+              </Link>
+            </div>
+            <div className="flex gap-sm overflow-x-auto pb-xs">
+              {accounts.map((account) => (
+                <Link
+                  key={account.id}
+                  href="/accounts"
+                  className="shrink-0 w-[156px] bg-surface border border-border rounded-lg p-md flex flex-col gap-xs hover:bg-surface-raised transition-colors duration-state-change"
+                >
+                  <span className="font-body text-body-sm text-text-secondary truncate">
+                    {account.name}
+                  </span>
+                  <span className="font-mono text-mono-md text-on-surface tabular-nums">
+                    {maskOrFormat(account.balancePaise)}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          {/* 3. Daily Personal Spending Trend (clean SVG driven strictly by ledger data) */}
+          <section className="bg-surface border border-border rounded-lg p-lg md:p-xl flex flex-col gap-lg">
+            <div className="flex flex-wrap items-center justify-between gap-md">
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  MONTHLY PERSONAL SPENDING TREND
+                </span>
+                <h2 className="font-headline text-headline-md text-on-surface">
+                  {hasAnySpend
+                    ? `${monthLong} daily outflow`
+                    : `No personal spend recorded in ${monthLong}`}
+                </h2>
+              </div>
+              <Badge variant={hasAnySpend ? "success" : "neutral"}>
+                {monthSummary.transactionCount} ENTRIES
+              </Badge>
+            </div>
+
+            {hasAnySpend ? (
+              <DailySpendChart
+                series={dailySpendSeries}
+                maxAmountPaise={maxDailySpend}
+                hidden={amountsHidden}
+              />
+            ) : (
+              <div className="border border-dashed border-border rounded-lg p-xl flex flex-col items-start gap-md bg-surface-raised/40">
+                <p className="font-body text-body-sm text-text-secondary">
+                  Log your first expense for {monthLong} to plot daily personal spending.
+                  Transfers between your accounts are excluded automatically.
+                </p>
+                <Button variant="primary" leadingIcon="add" onClick={openCreateSheet}>
+                  <span>Quick Add</span>
+                </Button>
+              </div>
+            )}
+          </section>
+
+          {/* Mobile Recent Activity */}
+          <section className="flex flex-col gap-sm md:hidden">
+            <div className="flex items-center justify-between">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                RECENT ACTIVITY
+              </span>
+              <Link href="/transactions" className="font-label text-label-md text-primary">
+                Ledger
+              </Link>
+            </div>
+
+            {recentTransactions.length === 0 ? (
+              <div className="bg-surface border border-border rounded-lg p-lg flex items-center justify-between gap-md">
+                <span className="font-body text-body-sm text-text-secondary">
+                  No transactions in {monthShort}.
+                </span>
+                <Button variant="secondary" leadingIcon="add" onClick={openCreateSheet}>
+                  <span>Add</span>
+                </Button>
+              </div>
+            ) : (
+              <div className="bg-surface border border-border rounded-lg divide-y divide-border">
+                {recentTransactions.map((tx) => (
+                  <button
+                    key={tx.id}
+                    type="button"
+                    onClick={() => openEditSheet(tx)}
+                    className="w-full text-left p-md flex items-center justify-between gap-md min-h-[60px] active:bg-surface-hover"
+                  >
+                    <div className="flex items-center gap-md min-w-0">
+                      <span className="w-9 h-9 shrink-0 rounded bg-surface-raised border border-border flex items-center justify-center text-text-secondary">
+                        <MaterialIcon
+                          name={
+                            tx.type === "TRANSFER"
+                              ? "swap_horiz"
+                              : tx.type === "INCOME"
+                              ? "south_west"
+                              : "receipt_long"
+                          }
+                          size={18}
+                          className={
+                            tx.type === "TRANSFER"
+                              ? "text-info"
+                              : tx.type === "INCOME"
+                              ? "text-primary"
+                              : "text-text-secondary"
+                          }
+                        />
+                      </span>
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-body text-body-md text-on-surface truncate">
+                          {tx.note ??
+                            (tx.type === "TRANSFER"
+                              ? `${tx.accountName} → ${tx.toAccountName ?? ""}`
+                              : tx.subcategoryName ?? tx.categoryName ?? "Transaction")}
+                        </span>
+                        <span className="font-body text-body-sm text-text-secondary truncate">
+                          {tx.type === "TRANSFER"
+                            ? "Transfer · Excluded"
+                            : `${tx.categoryName ?? ""}${
+                                tx.subcategoryName ? ` · ${tx.subcategoryName}` : ""
+                              } · ${tx.accountName}`}
+                        </span>
+                      </div>
+                    </div>
+                    <TransactionAmountText tx={tx} hidden={amountsHidden} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Right Side Column (4 cols on desktop) */}
+        <div className="col-span-12 lg:col-span-4 flex flex-col gap-xl">
+          {/* Core Accounts */}
+          <section className="hidden md:flex bg-surface border border-border rounded-lg p-xl flex-col gap-md">
+            <div className="flex items-center justify-between">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                ACCOUNTS
+              </span>
+              <Link href="/accounts" className="font-label text-label-md text-primary hover:underline">
+                Manage
+              </Link>
+            </div>
+
+            <div className="flex flex-col divide-y divide-border">
+              {accounts.map((account) => (
+                <div
+                  key={account.id}
+                  className="py-md first:pt-0 last:pb-0 flex items-center justify-between gap-md"
+                >
+                  <div className="flex items-center gap-md min-w-0">
+                    <span className="w-9 h-9 shrink-0 rounded bg-surface-raised border border-border flex items-center justify-center text-primary">
+                      <MaterialIcon name={account.icon} size={18} />
+                    </span>
+                    <div className="flex flex-col min-w-0">
+                      <span className="font-body text-body-md font-medium text-on-surface truncate">
+                        {account.name}
+                      </span>
+                      <span className="font-body text-body-sm text-text-secondary truncate">
+                        {account.subtitle ?? account.type}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="font-mono text-mono-md text-on-surface tabular-nums shrink-0">
+                    {maskOrFormat(account.balancePaise)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Desktop Recent Transactions */}
+          <section className="hidden md:flex bg-surface border border-border rounded-lg p-xl flex-col gap-md">
+            <div className="flex items-center justify-between">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                RECENT TRANSACTIONS
+              </span>
+              <Link
+                href="/transactions"
+                className="font-label text-label-md text-primary hover:underline"
+              >
+                All transactions
+              </Link>
+            </div>
+
+            {recentTransactions.length === 0 ? (
+              <p className="font-body text-body-sm text-text-secondary">
+                No entries in {monthShort} yet. Use Quick Add to record an expense,
+                income, or transfer.
+              </p>
+            ) : (
+              <div className="flex flex-col divide-y divide-border">
+                {recentTransactions.map((tx) => (
+                  <button
+                    key={tx.id}
+                    type="button"
+                    onClick={() => openEditSheet(tx)}
+                    className="py-md first:pt-0 last:pb-0 w-full text-left flex items-center justify-between gap-md hover:bg-surface-hover/50 rounded px-xs -mx-xs transition-colors duration-state-change"
+                  >
+                    <div className="flex flex-col min-w-0">
+                      <span className="font-body text-body-md text-on-surface truncate">
+                        {tx.note ??
+                          (tx.type === "TRANSFER"
+                            ? `${tx.accountName} → ${tx.toAccountName ?? ""}`
+                            : tx.subcategoryName ?? tx.categoryName ?? "Entry")}
+                      </span>
+                      <span className="font-body text-body-sm text-text-secondary truncate">
+                        {formatDayShort(tx.occurredAt)} · {tx.accountName}
+                      </span>
+                    </div>
+                    <TransactionAmountText tx={tx} hidden={amountsHidden} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+
+      <TransactionFormSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        accounts={accounts}
+        categories={categories}
+        initialTransaction={editingTx}
+        onSaved={() => void refreshOverview(overview.month)}
+      />
+    </VaultShell>
+  );
+}
+
+function TransactionAmountText({
+  tx,
+  hidden,
+}: {
+  tx: TransactionDTO;
+  hidden: boolean;
+}) {
+  if (hidden) {
+    return (
+      <span className="font-mono text-mono-sm text-text-secondary tabular-nums shrink-0">
+        ₹••••
+      </span>
+    );
+  }
+
+  if (tx.type === "INCOME") {
+    return (
+      <span className="font-mono text-mono-sm text-primary tabular-nums shrink-0">
+        +{formatInrFromPaise(tx.amountPaise)}
+      </span>
+    );
+  }
+
+  if (tx.type === "TRANSFER") {
+    return (
+      <span className="font-mono text-mono-sm text-info tabular-nums shrink-0">
+        {formatInrFromPaise(tx.amountPaise)}
+      </span>
+    );
+  }
+
+  return (
+    <span className="font-mono text-mono-sm text-negative tabular-nums shrink-0">
+      -{formatInrFromPaise(tx.amountPaise)}
+    </span>
+  );
+}
+
+function DailySpendChart({
+  series,
+  maxAmountPaise,
+  hidden,
+}: {
+  series: ReadonlyArray<{ day: number; amountPaise: number }>;
+  maxAmountPaise: number;
+  hidden: boolean;
+}) {
+  const width = 680;
+  const height = 165;
+  const leftPad = 64;
+  const rightPad = 16;
+  const topPad = 18;
+  const bottomPad = 16;
+  const plotWidth = width - leftPad - rightPad;
+  const plotHeight = height - topPad - bottomPad;
+
+  const points = series.map((pt, idx) => {
+    const x =
+      series.length <= 1
+        ? leftPad + plotWidth / 2
+        : leftPad + (idx / (series.length - 1)) * plotWidth;
+    const ratio = pt.amountPaise / maxAmountPaise;
+    const y = topPad + plotHeight - ratio * plotHeight;
+    return { x, y, ...pt };
+  });
+
+  const linePath = points
+    .map((pt, idx) => `${idx === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+    .join(" ");
+
+  const areaPath =
+    points.length > 0
+      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(
+          topPad + plotHeight
+        ).toFixed(1)} L ${points[0].x.toFixed(1)} ${(topPad + plotHeight).toFixed(1)} Z`
+      : "";
+
+  const midPaise = Math.round(maxAmountPaise / 2);
+
+  return (
+    <div className="relative w-full">
+      <svg
+        viewBox={`0 0 ${width} ${height + 16}`}
+        className="w-full h-[180px] overflow-visible"
+        role="img"
+        aria-label="Monthly daily personal spending trend"
+      >
+        <line
+          x1={leftPad}
+          y1={topPad}
+          x2={width - rightPad}
+          y2={topPad}
+          stroke="#2A3036"
+          strokeDasharray="3 3"
+          strokeWidth="1"
+        />
+        <line
+          x1={leftPad}
+          y1={topPad + plotHeight / 2}
+          x2={width - rightPad}
+          y2={topPad + plotHeight / 2}
+          stroke="#2A3036"
+          strokeDasharray="3 3"
+          strokeWidth="1"
+        />
+        <line
+          x1={leftPad}
+          y1={topPad + plotHeight}
+          x2={width - rightPad}
+          y2={topPad + plotHeight}
+          stroke="#2A3036"
+          strokeWidth="1"
+        />
+
+        <text
+          x="0"
+          y={topPad + 4}
+          fill="#929AA3"
+          fontFamily="JetBrains Mono"
+          fontSize="11"
+        >
+          {hidden ? "₹••••" : formatInrFromPaise(maxAmountPaise, { includePaise: false })}
+        </text>
+        <text
+          x="0"
+          y={topPad + plotHeight / 2 + 4}
+          fill="#929AA3"
+          fontFamily="JetBrains Mono"
+          fontSize="11"
+        >
+          {hidden ? "₹•••" : formatInrFromPaise(midPaise, { includePaise: false })}
+        </text>
+        <text
+          x="0"
+          y={topPad + plotHeight + 4}
+          fill="#929AA3"
+          fontFamily="JetBrains Mono"
+          fontSize="11"
+        >
+          ₹0
+        </text>
+
+        {areaPath ? (
+          <path d={areaPath} fill="#C7F36B" fillOpacity="0.06" />
+        ) : null}
+        {linePath ? (
+          <path d={linePath} fill="none" stroke="#C7F36B" strokeWidth="2" />
+        ) : null}
+
+        {points
+          .filter((pt) => pt.amountPaise > 0)
+          .map((pt) => (
+            <circle
+              key={pt.day}
+              cx={pt.x}
+              cy={pt.y}
+              r="3"
+              fill="#C7F36B"
+            />
+          ))}
+      </svg>
+    </div>
+  );
+}

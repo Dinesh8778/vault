@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum AccountType {
+  BANK
+  CASH
+  WALLET
+  TELECOM
+}
+
+enum TransactionType {
+  EXPENSE
+  INCOME
+  TRANSFER
+}
+
+enum CategoryKind {
+  EXPENSE
+  INCOME
+  BOTH
+}
+
+enum SettlementStatus {
+  PENDING
+  PARTIALLY_SETTLED
+  SETTLED
+}
+
+enum ImportReviewStatus {
+  PENDING
+  RESOLVED
+  DISMISSED
+}
+
+model Account {
+  id                     String              @id @default(cuid())
+  slug                   String              @unique
+  name                   String
+  type                   AccountType
+  subtitle               String?
+  openingBalancePaise    BigInt              @default(0) @db.BigInt
+  openingBalanceDate     DateTime?
+  openingBalanceSet      Boolean             @default(false)
+  realBalancePaise       BigInt?             @db.BigInt
+  realBalanceUpdatedAt   DateTime?
+  requiresReconciliation Boolean             @default(true)
+  currency               String              @default("INR")
+  isActive               Boolean             @default(true)
+  sortOrder              Int                 @default(0)
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  transactions       Transaction[]       @relation("PrimaryAccountTransactions")
+  incomingTransfers  Transaction[]       @relation("TransferTargetTransactions")
+  settlementPayments SettlementPayment[]
+
+  @@index([isActive, sortOrder])
+}
+
+model Category {
+  id        String       @id @default(cuid())
+  slug      String       @unique
+  name      String
+  kind      CategoryKind
+  parentId  String?
+  isActive  Boolean      @default(true)
+  sortOrder Int          @default(0)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  parent                  Category?     @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children                Category[]    @relation("CategoryHierarchy")
+  primaryTransactions     Transaction[] @relation("PrimaryCategoryTransactions")
+  subcategoryTransactions Transaction[] @relation("SubcategoryTransactions")
+
+  @@index([parentId, isActive, sortOrder])
+}
+
+model TripEvent {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  name      String
+  startDate DateTime?
+  endDate   DateTime?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  transactions Transaction[]
+}
+
+model ImportBatch {
+  id            String   @id @default(cuid())
+  sourceType    String
+  sourceFile    String
+  cutoffDate    DateTime?
+  dryRun        Boolean  @default(false)
+  totalRows     Int      @default(0)
+  importedCount Int      @default(0)
+  skippedCount  Int      @default(0)
+  reviewCount   Int      @default(0)
+  errorCount    Int      @default(0)
+  summary       Json?    @db.JsonB
+  createdAt     DateTime @default(now())
+
+  transactions Transaction[]
+  reviewItems  ImportReviewItem[]
+
+  @@index([sourceFile, createdAt(sort: Desc)])
+}
+
+model ImportReviewItem {
+  id                    String             @id @default(cuid())
+  importBatchId         String
+  sourceFile            String
+  sourceSheet           String
+  sourceRow             Int
+  reasonCode            String
+  reasonMessage         String
+  rawRow                Json               @db.JsonB
+  status                ImportReviewStatus @default(PENDING)
+  resolvedTransactionId String?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  importBatch ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceFile, sourceSheet, sourceRow])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([importBatchId])
+}
+
+model Transaction {
+  id             String          @id @default(cuid())
+  type           TransactionType
+  amountPaise    BigInt          @db.BigInt
+  occurredAt     DateTime
+  accountId      String
+  toAccountId    String?
+  categoryId     String?
+  subcategoryId  String?
+  note           String?
+  place          String?
+  fromPlace      String?
+  toPlace        String?
+  tripId         String?
+  paidByPersonId String?
+  sourceFile     String?
+  sourceSheet    String?
+  sourceRow      Int?
+  importBatchId  String?
+  extra          Json?           @db.JsonB
+  isShared       Boolean         @default(false)
+  isDeleted      Boolean         @default(false)
+  deletedAt      DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  account       Account        @relation("PrimaryAccountTransactions", fields: [accountId], references: [id], onDelete: Restrict)
+  toAccount     Account?       @relation("TransferTargetTransactions", fields: [toAccountId], references: [id], onDelete: Restrict)
+  category      Category?      @relation("PrimaryCategoryTransactions", fields: [categoryId], references: [id], onDelete: Restrict)
+  subcategory   Category?      @relation("SubcategoryTransactions", fields: [subcategoryId], references: [id], onDelete: Restrict)
+  trip          TripEvent?     @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  paidByPerson  Person?        @relation("PaidByPersonTransactions", fields: [paidByPersonId], references: [id], onDelete: SetNull)
+  importBatch   ImportBatch?   @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  sharedExpense SharedExpense?
+
+  @@unique([sourceFile, sourceSheet, sourceRow])
+  @@index([isDeleted, occurredAt(sort: Desc)])
+  @@index([accountId, isDeleted, occurredAt(sort: Desc)])
+  @@index([toAccountId, isDeleted, occurredAt(sort: Desc)])
+  @@index([type, isDeleted, occurredAt(sort: Desc)])
+  @@index([categoryId, isDeleted])
+  @@index([tripId])
+  @@index([paidByPersonId])
+  @@index([importBatchId])
+}
+
+model Person {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  phone     String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sharedParticipants SharedParticipant[]
+  paidTransactions   Transaction[]       @relation("PaidByPersonTransactions")
+}
+
+model SharedExpense {
+  id                   String           @id @default(cuid())
+  transactionId        String           @unique
+  totalPaidPaise       BigInt           @db.BigInt
+  mySharePaise         BigInt           @db.BigInt
+  othersSharePaise     BigInt           @db.BigInt
+  amountReceivedPaise  BigInt           @default(0) @db.BigInt
+  amountRemainingPaise BigInt           @db.BigInt
+  status               SettlementStatus @default(PENDING)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  transaction  Transaction         @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  participants SharedParticipant[]
+  payments     SettlementPayment[]
+
+  @@index([status])
+}
+
+model SharedParticipant {
+  id              String           @id @default(cuid())
+  sharedExpenseId String
+  personId        String
+  sharePaise      BigInt           @db.BigInt
+  receivedPaise   BigInt           @default(0) @db.BigInt
+  status          SettlementStatus @default(PENDING)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  sharedExpense SharedExpense       @relation(fields: [sharedExpenseId], references: [id], onDelete: Cascade)
+  person        Person              @relation(fields: [personId], references: [id], onDelete: Restrict)
+  payments      SettlementPayment[]
+
+  @@unique([sharedExpenseId, personId])
+  @@index([personId, status])
+}
+
+model SettlementPayment {
+  id              String   @id @default(cuid())
+  sharedExpenseId String
+  participantId   String
+  accountId       String
+  amountPaise     BigInt   @db.BigInt
+  receivedAt      DateTime
+  note            String?
+  createdAt       DateTime @default(now())
+
+  sharedExpense SharedExpense     @relation(fields: [sharedExpenseId], references: [id], onDelete: Cascade)
+  participant   SharedParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  account       Account           @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([sharedExpenseId])
+  @@index([participantId])
+  @@index([accountId])
+}

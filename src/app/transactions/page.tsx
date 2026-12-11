@@ -1,0 +1,58 @@
+import { redirect } from "next/navigation";
+import { TransactionsClient } from "@/components/transactions/TransactionsClient";
+import { getServerSession } from "@/lib/auth/middleware";
+import { listAccountsWithBalances } from "@/services/accounts.service";
+import { getCurrentMonthString } from "@/services/balance";
+import { listCategoriesHierarchy } from "@/services/categories.service";
+import { listTransactions } from "@/services/transactions.service";
+
+export const dynamic = "force-dynamic";
+
+export default async function TransactionsPage() {
+  const session = await getServerSession();
+  if (!session) {
+    redirect("/login");
+  }
+
+  const currentMonth = getCurrentMonthString();
+  let ledger: Awaited<ReturnType<typeof listTransactions>> = {
+    transactions: [],
+    totals: {
+      totalIncomePaise: 0,
+      totalExpensePaise: 0,
+      netCashflowPaise: 0,
+      totalTransferPaise: 0,
+      transactionCount: 0,
+    },
+    nextCursor: null,
+  };
+  let accounts: Awaited<ReturnType<typeof listAccountsWithBalances>>["accounts"] = [];
+  let categories: Awaited<ReturnType<typeof listCategoriesHierarchy>> = [];
+
+  if (process.env.DATABASE_URL) {
+    try {
+      const [txRes, accRes, catRes] = await Promise.all([
+        listTransactions({ month: currentMonth, limit: 100 }),
+        listAccountsWithBalances({ includeInactive: false }),
+        listCategoriesHierarchy({ includeInactive: false }),
+      ]);
+      ledger = txRes;
+      accounts = accRes.accounts;
+      categories = catRes;
+    } catch (error) {
+      console.error("Failed to load Transactions page:", error);
+    }
+  }
+
+  return (
+    <TransactionsClient
+      initialMonth={currentMonth}
+      initialTransactions={ledger.transactions}
+      initialTotals={ledger.totals}
+      initialNextCursor={ledger.nextCursor}
+      initialAccounts={accounts}
+      initialCategories={categories}
+      ownerInitials={session.initials}
+    />
+  );
+}

@@ -1,0 +1,146 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
+import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { CategoryDTO } from "@/services/categories.service";
+import { DesktopSidebar } from "./DesktopSidebar";
+import { DesktopTopBar } from "./DesktopTopBar";
+import { MobileBottomNav } from "./MobileBottomNav";
+import { MobileTopBar } from "./MobileTopBar";
+
+export interface VaultShellProps {
+  activeNavId?: string;
+  ownerInitials: string;
+  month?: string;
+  monthLabel: string;
+  monthShortLabel: string;
+  onMonthChange?: (nextMonth: string) => void;
+  accounts?: ReadonlyArray<AccountWithBalanceDTO>;
+  categories?: ReadonlyArray<CategoryDTO>;
+  onTransactionSaved?: () => void;
+  onQuickAddOverride?: () => void;
+  children: ReactNode;
+}
+
+export function VaultShell({
+  activeNavId = "overview",
+  ownerInitials,
+  month,
+  monthLabel,
+  monthShortLabel,
+  onMonthChange,
+  accounts: providedAccounts,
+  categories: providedCategories,
+  onTransactionSaved,
+  onQuickAddOverride,
+  children,
+}: VaultShellProps) {
+  const router = useRouter();
+  const [locking, setLocking] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [fetchedAccounts, setFetchedAccounts] = useState<AccountWithBalanceDTO[]>([]);
+  const [fetchedCategories, setFetchedCategories] = useState<CategoryDTO[]>([]);
+
+  async function handleLockVault() {
+    if (locking) return;
+    setLocking(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLocking(false);
+    }
+  }
+
+  async function handleOpenQuickAdd() {
+    if (onQuickAddOverride) {
+      onQuickAddOverride();
+      return;
+    }
+
+    if (!providedAccounts || !providedCategories) {
+      try {
+        const [accRes, catRes] = await Promise.all([
+          fetch("/api/accounts"),
+          fetch("/api/categories"),
+        ]);
+        if (accRes.ok) {
+          const accJson = (await accRes.json()) as { accounts?: AccountWithBalanceDTO[] };
+          setFetchedAccounts(accJson.accounts ?? []);
+        }
+        if (catRes.ok) {
+          const catJson = (await catRes.json()) as { categories?: CategoryDTO[] };
+          setFetchedCategories(catJson.categories ?? []);
+        }
+      } catch {
+        // Sheet opens with available data
+      }
+    }
+
+    setQuickAddOpen(true);
+  }
+
+  const effectiveAccounts = providedAccounts ?? fetchedAccounts;
+  const effectiveCategories = providedCategories ?? fetchedCategories;
+
+  return (
+    <div className="min-h-screen flex bg-background text-on-background">
+      <DesktopSidebar
+        activeId={activeNavId}
+        onLockVault={handleLockVault}
+        locking={locking}
+      />
+
+      <div className="flex-1 flex flex-col min-w-0 pb-[84px] md:pb-0">
+        <DesktopTopBar
+          month={month}
+          monthLabel={monthLabel}
+          onMonthChange={onMonthChange}
+          onQuickAdd={() => void handleOpenQuickAdd()}
+          ownerInitials={ownerInitials}
+          onLockVault={handleLockVault}
+          locking={locking}
+        />
+
+        <MobileTopBar
+          month={month}
+          monthShortLabel={monthShortLabel}
+          onMonthChange={onMonthChange}
+          ownerInitials={ownerInitials}
+          onLockVault={handleLockVault}
+          locking={locking}
+        />
+
+        <main className="flex-1 px-lg py-lg md:p-xl max-w-[1360px] w-full mx-auto flex flex-col gap-xl md:gap-2xl">
+          {children}
+        </main>
+      </div>
+
+      <MobileBottomNav
+        activeId={activeNavId}
+        onQuickAdd={() => void handleOpenQuickAdd()}
+        onLockVault={handleLockVault}
+        locking={locking}
+      />
+
+      {!onQuickAddOverride ? (
+        <TransactionFormSheet
+          open={quickAddOpen}
+          onClose={() => setQuickAddOpen(false)}
+          accounts={effectiveAccounts}
+          categories={effectiveCategories}
+          onSaved={() => {
+            if (onTransactionSaved) {
+              onTransactionSaved();
+            } else {
+              router.refresh();
+            }
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

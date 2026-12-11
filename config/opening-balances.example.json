@@ -1,0 +1,22 @@
+{
+  "cutoffDate": null,
+  "notes": "Set cutoffDate (YYYY-MM-DD) and explicit openingBalanceRupees / realBalanceRupees per account. Leave null if unknown; VAULT will never invent opening balances and will mark missing accounts as requiring reconciliation.",
+  "accounts": {
+    "SBI": {
+      "openingBalanceRupees": null,
+      "realBalanceRupees": null
+    },
+    "Cash": {
+      "openingBalanceRupees": null,
+      "realBalanceRupees": null
+    },
+    "PhonePe Wallet": {
+      "openingBalanceRupees": null,
+      "realBalanceRupees": null
+    },
+    "Airtel Account": {
+      "openingBalanceRupees": null,
+      "realBalanceRupees": null
+    }
+  }
+}

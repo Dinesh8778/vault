@@ -1,0 +1,191 @@
+import type { Account, AccountType } from "@prisma/client";
+import { VAULT_ACCOUNTS } from "@/lib/constants";
+import { prisma } from "@/lib/db";
+import { paiseToSafeNumber } from "@/lib/money";
+import type { CreateAccountInput, UpdateAccountInput } from "@/lib/validation/accounts";
+import { computeAccountBalanceBreakdown } from "./balance";
+import { ServiceError } from "./errors";
+
+export interface AccountWithBalanceDTO {
+  id: string;
+  slug: string;
+  name: string;
+  type: AccountType;
+  subtitle: string | null;
+  icon: string;
+  openingBalancePaise: number;
+  incomePaise: number;
+  expensePaise: number;
+  transferInPaise: number;
+  transferOutPaise: number;
+  balancePaise: number;
+  transactionCount: number;
+  currency: "INR";
+  isActive: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+const ICON_BY_SLUG = new Map<string, string>(
+  VAULT_ACCOUNTS.map((a) => [a.slug, a.icon])
+);
+
+const ICON_BY_TYPE: Record<AccountType, string> = {
+  BANK: "account_balance",
+  CASH: "payments",
+  WALLET: "account_balance_wallet",
+  TELECOM: "smartphone",
+};
+
+export function resolveAccountIcon(slug: string, type: AccountType): string {
+  return ICON_BY_SLUG.get(slug) ?? ICON_BY_TYPE[type];
+}
+
+function slugifyName(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "account";
+}
+
+function toAccountDTO(
+  account: Account,
+  breakdown: ReturnType<typeof computeAccountBalanceBreakdown>
+): AccountWithBalanceDTO {
+  return {
+    id: account.id,
+    slug: account.slug,
+    name: account.name,
+    type: account.type,
+    subtitle: account.subtitle,
+    icon: resolveAccountIcon(account.slug, account.type),
+    openingBalancePaise: paiseToSafeNumber(account.openingBalancePaise),
+    incomePaise: paiseToSafeNumber(breakdown.incomePaise),
+    expensePaise: paiseToSafeNumber(breakdown.expensePaise),
+    transferInPaise: paiseToSafeNumber(breakdown.transferInPaise),
+    transferOutPaise: paiseToSafeNumber(breakdown.transferOutPaise),
+    balancePaise: paiseToSafeNumber(breakdown.balancePaise),
+    transactionCount: breakdown.transactionCount,
+    currency: "INR",
+    isActive: account.isActive,
+    sortOrder: account.sortOrder,
+    updatedAt: account.updatedAt.toISOString(),
+  };
+}
+
+export async function listAccountsWithBalances(options?: {
+  includeInactive?: boolean;
+}): Promise<{
+  accounts: AccountWithBalanceDTO[];
+  totalAvailableBalancePaise: number;
+}> {
+  const includeInactive = options?.includeInactive ?? false;
+
+  const [accounts, transactions] = await Promise.all([
+    prisma.account.findMany({
+      where: includeInactive ? undefined : { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    }),
+    prisma.transaction.findMany({
+      where: { isDeleted: false },
+      select: {
+        id: true,
+        type: true,
+        amountPaise: true,
+        accountId: true,
+        toAccountId: true,
+        occurredAt: true,
+        isDeleted: true,
+      },
+    }),
+  ]);
+
+  let totalBalance = 0n;
+  const result = accounts.map((account) => {
+    const breakdown = computeAccountBalanceBreakdown(account, transactions);
+    if (account.isActive) {
+      totalBalance += breakdown.balancePaise;
+    }
+    return toAccountDTO(account, breakdown);
+  });
+
+  return {
+    accounts: result,
+    totalAvailableBalancePaise: paiseToSafeNumber(totalBalance),
+  };
+}
+
+export async function createAccount(
+  input: CreateAccountInput
+): Promise<AccountWithBalanceDTO> {
+  const baseSlug = slugifyName(input.name);
+  let slug = baseSlug;
+  let suffix = 2;
+
+  while (await prisma.account.findUnique({ where: { slug }, select: { id: true } })) {
+    slug = `${baseSlug}-${suffix}`;
+    suffix += 1;
+  }
+
+  const maxSort = await prisma.account.aggregate({ _max: { sortOrder: true } });
+  const nextSortOrder = (maxSort._max.sortOrder ?? 0) + 1;
+
+  const created = await prisma.account.create({
+    data: {
+      slug,
+      name: input.name,
+      type: input.type,
+      subtitle: input.subtitle,
+      openingBalancePaise: input.openingBalancePaise,
+      sortOrder: nextSortOrder,
+    },
+  });
+
+  const breakdown = computeAccountBalanceBreakdown(created, []);
+  return toAccountDTO(created, breakdown);
+}
+
+export async function updateAccount(
+  id: string,
+  input: UpdateAccountInput
+): Promise<AccountWithBalanceDTO> {
+  const existing = await prisma.account.findUnique({ where: { id } });
+  if (!existing) {
+    throw new ServiceError(404, "ACCOUNT_NOT_FOUND", "Account not found.");
+  }
+
+  const openingBalancePaise =
+    input.openingBalancePaise ?? input.openingBalanceRupees ?? existing.openingBalancePaise;
+
+  const updated = await prisma.account.update({
+    where: { id },
+    data: {
+      name: input.name ?? existing.name,
+      type: input.type ?? existing.type,
+      subtitle: input.subtitle !== undefined ? input.subtitle : existing.subtitle,
+      openingBalancePaise,
+      isActive: input.isActive !== undefined ? input.isActive : existing.isActive,
+      sortOrder: input.sortOrder !== undefined ? input.sortOrder : existing.sortOrder,
+    },
+  });
+
+  const transactions = await prisma.transaction.findMany({
+    where: {
+      isDeleted: false,
+      OR: [{ accountId: id }, { toAccountId: id }],
+    },
+    select: {
+      id: true,
+      type: true,
+      amountPaise: true,
+      accountId: true,
+      toAccountId: true,
+      occurredAt: true,
+      isDeleted: true,
+    },
+  });
+
+  const breakdown = computeAccountBalanceBreakdown(updated, transactions);
+  return toAccountDTO(updated, breakdown);
+}

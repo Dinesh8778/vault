@@ -1,0 +1,120 @@
+# VAULT — Private Financial Operating System
+
+VAULT is a private, single-owner personal finance web application and API built with Next.js App Router, TypeScript, Tailwind CSS, Prisma ORM, and PostgreSQL (Neon).
+
+## Phase 0 Scope
+
+Phase 0 establishes the core application foundation:
+- Next.js App Router + TypeScript + Tailwind CSS v4 configured with VAULT Stitch design tokens
+- Responsive shared shell matching the Stitch design (desktop `240px` sidebar, tablet `68px` compact icon rail + drawer, desktop top bar, mobile top bar, mobile 5-slot bottom navigation + `More` sheet)
+- Reusable UI primitives (`Badge`, `Button`, `Card`, `AccountInteractiveCard`, `InputField`, `DataTable`, `BottomSheet`, `MaterialIcon`)
+- PostgreSQL + Prisma schema using `BIGINT` integer paise for all monetary columns, plus initial SQL migration and baseline seed script
+- Service layer (`src/services/`) and Zod validation (`src/lib/validation/`) separated from React UI
+- Owner-only authentication (`bcryptjs` passphrase hash, signed HTTP-only session cookie, session expiration, login rate limiting, and `Authorization: Bearer` support for future mobile clients)
+
+---
+
+## Environment Variables
+
+Copy `.env.example` to `.env` before running locally:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes (for DB) | Neon or local PostgreSQL connection string (`postgresql://...?sslmode=require`). |
+| `VAULT_OWNER_NAME` | No | Owner display name (defaults to `Dinesh`). |
+| `VAULT_OWNER_INITIALS` | No | Avatar monogram shown in header (defaults to `DK`). |
+| `VAULT_PASSWORD_HASH` | Yes (for login) | Bcrypt hash of the owner passphrase. |
+| `VAULT_SESSION_SECRET` | Yes (for login) | Random HMAC signing secret (minimum 32 characters). |
+| `VAULT_SESSION_TTL_SECONDS` | No | Session lifetime in seconds (defaults to `604800`, 7 days). |
+| `VAULT_LOGIN_RATE_LIMIT_MAX` | No | Max failed unlock attempts per window (defaults to `5`). |
+| `VAULT_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | No | Rate-limit window in seconds (defaults to `900`). |
+
+Generate credentials locally with Node.js:
+
+```bash
+# Generate VAULT_SESSION_SECRET
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+
+# Generate VAULT_PASSWORD_HASH
+node -e "const bcrypt = require('bcryptjs'); console.log(bcrypt.hashSync('your-passphrase', 12));"
+```
+
+---
+
+## Local Setup
+
+1. Install dependencies:
+
+```bash
+npm install
+```
+
+2. Configure `.env` using the values above.
+
+3. Generate the Prisma client and apply the initial PostgreSQL migration to Neon / PostgreSQL:
+
+```bash
+npx prisma generate
+npx prisma migrate deploy
+```
+
+4. Optionally seed the 4 core accounts (`SBI`, `Cash`, `PhonePe Wallet`, `Airtel Account`) and categories:
+
+```bash
+node prisma/seed.ts
+```
+
+5. Start the development server:
+
+```bash
+npm run dev
+```
+
+Open `http://localhost:3000`. Unauthenticated requests redirect to `/login`.
+
+---
+
+## Available Scripts
+
+- `npm run dev` — Start Next.js development server
+- `npm run build` — Production build
+- `npm run start` — Serve production build
+- `npm run lint` — Run ESLint
+- `npm run typecheck` — Run `tsc --noEmit`
+- `npm run test` — Run Vitest unit tests (`tests/*.test.ts`)
+
+---
+
+## API Endpoints (Phase 0, Phase 1 & Phase 2)
+
+- `GET /api/health` — Public service & PostgreSQL connectivity health check
+- `POST /api/auth/login` — Rate-limited owner unlock (`clientType: "web"` sets HTTP-only cookie; `clientType: "mobile"` returns bearer token)
+- `POST /api/auth/logout` — Clears web HTTP-only session cookie
+- `GET /api/auth/session` — Returns active session metadata (accepts HTTP-only cookie or `Authorization: Bearer <token>`)
+- `GET /api/overview?month=YYYY-MM` — Overview summary, monthly cashflow totals, daily spend series, active accounts, and recent entries
+- `GET /api/accounts` / `POST /api/accounts` / `PATCH /api/accounts/[id]` — Accounts with integer-paise balance calculations (`SBI`, `Cash`, `PhonePe Wallet`, `Airtel Account`, etc.)
+- `GET /api/categories` / `POST /api/categories` / `PATCH /api/categories/[id]` — Hierarchical categories and subcategories
+- `GET /api/transactions?month=YYYY-MM&accountId=...&categoryId=...` / `POST /api/transactions` / `GET|PATCH|DELETE /api/transactions/[id]` — Expenses, income, single-row transfers, and soft deletion
+- `GET /api/reconciliation` / `POST /api/reconciliation` — Opening balance reconciliation report, latest import batch summary, and pending import review items
+
+---
+
+## One-Time Money Manager Import (Phase 2)
+
+1. Copy `config/opening-balances.example.json` to a local config file (e.g. `opening-balances.json`) and set `cutoffDate` (`YYYY-MM-DD`) plus known `openingBalanceRupees` and `realBalanceRupees` per account (leave unknown values `null`; VAULT will never invent opening balances and will flag missing accounts for reconciliation).
+
+2. Preview with `--dry-run`:
+
+```bash
+npm run import:money-manager -- --file "C:\path\to\Money Manager_11-12-26.xlsx" --cutoff-date 2026-01-01 --dry-run
+```
+
+3. Run the import against PostgreSQL (re-running is idempotent via `sourceFile + sourceSheet + sourceRow` unique identity):
+
+```bash
+npm run import:money-manager -- --file "C:\path\to\Money Manager_11-12-26.xlsx" --config opening-balances.json
+```

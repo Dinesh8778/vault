@@ -1,0 +1,167 @@
+@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0&display=swap");
+@import "tailwindcss";
+
+@theme inline {
+  /* Colors: VAULT Dark Editorial Palette */
+  --color-background: #0B0D0F;
+  --color-on-background: #F1F3F2;
+  --color-surface: #121518;
+  --color-on-surface: #F1F3F2;
+  --color-surface-raised: #181C20;
+  --color-on-surface-raised: #F1F3F2;
+  --color-surface-hover: #20252A;
+  --color-on-surface-hover: #F1F3F2;
+  --color-border: #2A3036;
+  --color-text-secondary: #929AA3;
+  --color-text-muted: #626B74;
+
+  --color-primary: #C7F36B;
+  --color-on-primary: #141F00;
+  --color-primary-dark: #8EBD42;
+  --color-on-primary-dark: #0B0D0F;
+  --color-positive-tint: #19220C;
+  --color-on-positive-tint: #C7F36B;
+
+  --color-negative: #F47C7C;
+  --color-on-negative: #2A0606;
+  --color-negative-tint: #261416;
+  --color-on-negative-tint: #F47C7C;
+
+  --color-warning: #F0B866;
+  --color-on-warning: #241600;
+  --color-warning-tint: #241C0E;
+  --color-on-warning-tint: #F0B866;
+
+  --color-info: #8FA8FF;
+  --color-on-info: #081640;
+  --color-info-tint: #141B2E;
+  --color-on-info-tint: #8FA8FF;
+
+  /* Font families */
+  --font-display: var(--font-space-grotesk), "Space Grotesk", sans-serif;
+  --font-headline: var(--font-space-grotesk), "Space Grotesk", sans-serif;
+  --font-title: var(--font-inter), "Inter", sans-serif;
+  --font-body: var(--font-inter), "Inter", sans-serif;
+  --font-label: var(--font-inter), "Inter", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
+
+  /* Type scale */
+  --text-display-lg: 48px;
+  --text-display-lg--line-height: 54px;
+  --text-display-lg--letter-spacing: -1.2px;
+  --text-display-lg--font-weight: 600;
+
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 38px;
+  --text-display-lg-mobile--letter-spacing: -0.8px;
+  --text-display-lg-mobile--font-weight: 600;
+
+  --text-headline-lg: 28px;
+  --text-headline-lg--line-height: 34px;
+  --text-headline-lg--letter-spacing: -0.5px;
+  --text-headline-lg--font-weight: 600;
+
+  --text-headline-md: 20px;
+  --text-headline-md--line-height: 26px;
+  --text-headline-md--letter-spacing: -0.3px;
+  --text-headline-md--font-weight: 600;
+
+  --text-title-md: 16px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--letter-spacing: -0.1px;
+  --text-title-md--font-weight: 500;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 18px;
+  --text-body-sm--letter-spacing: 0px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.2px;
+  --text-label-md--font-weight: 500;
+
+  --text-label-xs: 11px;
+  --text-label-xs--line-height: 14px;
+  --text-label-xs--letter-spacing: 0.8px;
+  --text-label-xs--font-weight: 600;
+
+  --text-mono-xl: 36px;
+  --text-mono-xl--line-height: 42px;
+  --text-mono-xl--letter-spacing: -0.8px;
+  --text-mono-xl--font-weight: 500;
+
+  --text-mono-xl-mobile: 28px;
+  --text-mono-xl-mobile--line-height: 34px;
+  --text-mono-xl-mobile--letter-spacing: -0.5px;
+  --text-mono-xl-mobile--font-weight: 500;
+
+  --text-mono-md: 15px;
+  --text-mono-md--line-height: 20px;
+  --text-mono-md--letter-spacing: -0.2px;
+  --text-mono-md--font-weight: 500;
+
+  --text-mono-sm: 13px;
+  --text-mono-sm--line-height: 18px;
+  --text-mono-sm--letter-spacing: 0px;
+  --text-mono-sm--font-weight: 400;
+
+  /* Spacing tokens */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 24px;
+  --spacing-2xl: 32px;
+  --spacing-3xl: 48px;
+  --spacing-sidebar: 240px;
+
+  /* Radius tokens */
+  --radius-none: 0px;
+  --radius-sm: 4px;
+  --radius-DEFAULT: 6px;
+  --radius: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
+  /* Motion tokens */
+  --transition-duration-state-change: 100ms;
+  --transition-duration-surface-enter: 220ms;
+  --transition-duration-surface-exit: 150ms;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-color: #0B0D0F;
+  color: #F1F3F2;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.material-symbols-outlined {
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20;
+  line-height: 1;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

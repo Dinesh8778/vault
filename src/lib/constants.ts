@@ -1,0 +1,65 @@
+export const VAULT_ACCOUNTS = [
+  { slug: "sbi", name: "SBI", type: "BANK", subtitle: "Primary Bank", icon: "account_balance", sortOrder: 1 },
+  { slug: "cash", name: "Cash", type: "CASH", subtitle: "Physical Wallet", icon: "payments", sortOrder: 2 },
+  { slug: "phonepe-wallet", name: "PhonePe Wallet", type: "WALLET", subtitle: "Daily UPI", icon: "account_balance_wallet", sortOrder: 3 },
+  { slug: "airtel-account", name: "Airtel Account", type: "TELECOM", subtitle: "Telecom & Bills", icon: "smartphone", sortOrder: 4 },
+] as const;
+
+export const TRANSACTION_TYPES = ["EXPENSE", "INCOME", "TRANSFER"] as const;
+export type VaultTransactionType = (typeof TRANSACTION_TYPES)[number];
+
+export const SETTLEMENT_STATUSES = ["PENDING", "PARTIALLY_SETTLED", "SETTLED"] as const;
+export type VaultSettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
+
+export const VAULT_CATEGORIES = [
+  { slug: "food", name: "Food", kind: "EXPENSE" },
+  { slug: "transport", name: "Transport", kind: "EXPENSE" },
+  { slug: "health", name: "Health", kind: "EXPENSE" },
+  { slug: "culture", name: "Culture", kind: "EXPENSE" },
+  { slug: "social-life", name: "Social Life", kind: "EXPENSE" },
+  { slug: "household", name: "Household", kind: "EXPENSE" },
+  { slug: "education", name: "Education", kind: "EXPENSE" },
+  { slug: "gift", name: "Gift", kind: "BOTH" },
+  { slug: "investment", name: "Investment", kind: "BOTH" },
+  { slug: "airtel-data", name: "Airtel/Data", kind: "EXPENSE" },
+  { slug: "allowance", name: "Allowance", kind: "INCOME" },
+  { slug: "bonus", name: "Bonus", kind: "INCOME" },
+  { slug: "reimbursement", name: "Reimbursement", kind: "INCOME" },
+  { slug: "other", name: "Other", kind: "BOTH" },
+] as const;
+
+export const TRANSPORT_SUBCATEGORIES = [
+  { slug: "transport-bus", name: "Bus" },
+  { slug: "transport-train-reserved", name: "Train Reserved" },
+  { slug: "transport-train-unreserved", name: "Train Unreserved" },
+  { slug: "transport-auto", name: "Auto" },
+  { slug: "transport-rapido", name: "Rapido" },
+] as const;
+
+export const FOOD_SUBCATEGORIES = [
+  { slug: "food-breakfast", name: "Breakfast" },
+  { slug: "food-lunch", name: "Lunch" },
+  { slug: "food-dinner", name: "Dinner" },
+  { slug: "food-beverages", name: "Beverages" },
+  { slug: "food-eating-out", name: "Eating Out" },
+  { slug: "food-snacks", name: "Snacks" },
+] as const;
+
+export const EXTRA_SUBCATEGORIES_BY_PARENT_SLUG: Readonly<
+  Record<string, ReadonlyArray<{ slug: string; name: string }>>
+> = {
+  culture: [
+    { slug: "culture-movie", name: "Movie" },
+    { slug: "culture-zoo", name: "Zoo" },
+  ],
+  "social-life": [
+    { slug: "social-life-debt", name: "Debt" },
+    { slug: "social-life-friend", name: "Friend" },
+  ],
+  education: [{ slug: "education-academy", name: "Academy" }],
+  health: [
+    { slug: "health-health", name: "Health" },
+    { slug: "health-hospital", name: "Hospital" },
+  ],
+  household: [{ slug: "household-rent", name: "Rent" }],
+};

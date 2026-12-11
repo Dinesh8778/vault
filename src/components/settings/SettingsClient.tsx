@@ -1,0 +1,550 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { VaultShell } from "@/components/layout/VaultShell";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { InputField } from "@/components/ui/InputField";
+import { MaterialIcon } from "@/components/ui/MaterialIcon";
+import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
+import { formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
+import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { CategoryDTO } from "@/services/categories.service";
+
+export interface SettingsClientProps {
+  initialAccounts: AccountWithBalanceDTO[];
+  initialCategories: CategoryDTO[];
+  currentMonth: string;
+  ownerInitials: string;
+}
+
+export function SettingsClient({
+  initialAccounts,
+  initialCategories,
+  currentMonth,
+  ownerInitials,
+}: SettingsClientProps) {
+  const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
+  const [categories, setCategories] = useState<CategoryDTO[]>(initialCategories);
+  const [kindFilter, setKindFilter] = useState<"ALL" | "EXPENSE" | "INCOME">("ALL");
+
+  // Category/Subcategory Drawer state
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [editingCat, setEditingCat] = useState<CategoryDTO | null>(null);
+  const [parentForNew, setParentForNew] = useState<CategoryDTO | null>(null);
+  const [catName, setCatName] = useState("");
+  const [catKind, setCatKind] = useState<"EXPENSE" | "INCOME" | "BOTH">("EXPENSE");
+  const [catError, setCatError] = useState<string | null>(null);
+  const [catSaving, setCatSaving] = useState(false);
+
+  // Account Drawer state
+  const [accModalOpen, setAccModalOpen] = useState(false);
+  const [editingAcc, setEditingAcc] = useState<AccountWithBalanceDTO | null>(null);
+  const [accName, setAccName] = useState("");
+  const [accType, setAccType] = useState<"BANK" | "CASH" | "WALLET" | "TELECOM">("BANK");
+  const [accSubtitle, setAccSubtitle] = useState("");
+  const [accOpeningRupees, setAccOpeningRupees] = useState("0.00");
+  const [accError, setAccError] = useState<string | null>(null);
+  const [accSaving, setAccSaving] = useState(false);
+
+  async function refreshAll() {
+    const [accRes, catRes] = await Promise.all([
+      fetch("/api/accounts?includeInactive=true"),
+      fetch("/api/categories?includeInactive=true"),
+    ]);
+    if (accRes.ok) {
+      const json = (await accRes.json()) as { accounts: AccountWithBalanceDTO[] };
+      setAccounts(json.accounts);
+    }
+    if (catRes.ok) {
+      const json = (await catRes.json()) as { categories: CategoryDTO[] };
+      setCategories(json.categories);
+    }
+  }
+
+  function openNewCategory() {
+    setEditingCat(null);
+    setParentForNew(null);
+    setCatName("");
+    setCatKind("EXPENSE");
+    setCatError(null);
+    setCatModalOpen(true);
+  }
+
+  function openNewSubcategory(parent: CategoryDTO) {
+    setEditingCat(null);
+    setParentForNew(parent);
+    setCatName("");
+    setCatKind(parent.kind);
+    setCatError(null);
+    setCatModalOpen(true);
+  }
+
+  function openEditCategory(cat: CategoryDTO) {
+    setEditingCat(cat);
+    setParentForNew(null);
+    setCatName(cat.name);
+    setCatKind(cat.kind);
+    setCatError(null);
+    setCatModalOpen(true);
+  }
+
+  async function handleSaveCategory(event: FormEvent) {
+    event.preventDefault();
+    setCatError(null);
+    if (!catName.trim()) {
+      setCatError("Name is required.");
+      return;
+    }
+
+    setCatSaving(true);
+    try {
+      const url = editingCat
+        ? `/api/categories/${editingCat.id}`
+        : "/api/categories";
+      const method = editingCat ? "PATCH" : "POST";
+      const body = editingCat
+        ? { name: catName.trim(), kind: catKind }
+        : {
+            name: catName.trim(),
+            kind: catKind,
+            parentId: parentForNew ? parentForNew.id : null,
+          };
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = (await res.json()) as { error?: { message?: string } };
+      if (!res.ok) {
+        setCatError(json.error?.message ?? "Could not save category.");
+        return;
+      }
+
+      await refreshAll();
+      setCatModalOpen(false);
+    } catch {
+      setCatError("Network error while saving category.");
+    } finally {
+      setCatSaving(false);
+    }
+  }
+
+  async function toggleCategoryActive(cat: CategoryDTO) {
+    await fetch(`/api/categories/${cat.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !cat.isActive }),
+    });
+    await refreshAll();
+  }
+
+  function openEditAccount(acc: AccountWithBalanceDTO) {
+    setEditingAcc(acc);
+    setAccName(acc.name);
+    setAccType(acc.type);
+    setAccSubtitle(acc.subtitle ?? "");
+    setAccOpeningRupees(paiseToDecimalString(acc.openingBalancePaise));
+    setAccError(null);
+    setAccModalOpen(true);
+  }
+
+  function openNewAccount() {
+    setEditingAcc(null);
+    setAccName("");
+    setAccType("BANK");
+    setAccSubtitle("");
+    setAccOpeningRupees("0.00");
+    setAccError(null);
+    setAccModalOpen(true);
+  }
+
+  async function handleSaveAccount(event: FormEvent) {
+    event.preventDefault();
+    setAccError(null);
+    if (!accName.trim()) {
+      setAccError("Account name is required.");
+      return;
+    }
+
+    setAccSaving(true);
+    try {
+      const url = editingAcc ? `/api/accounts/${editingAcc.id}` : "/api/accounts";
+      const method = editingAcc ? "PATCH" : "POST";
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: accName.trim(),
+          type: accType,
+          subtitle: accSubtitle.trim() || null,
+          openingBalanceRupees: accOpeningRupees.trim() || "0",
+        }),
+      });
+      const json = (await res.json()) as { error?: { message?: string } };
+      if (!res.ok) {
+        setAccError(json.error?.message ?? "Could not save account.");
+        return;
+      }
+
+      await refreshAll();
+      setAccModalOpen(false);
+    } catch {
+      setAccError("Network error while saving account.");
+    } finally {
+      setAccSaving(false);
+    }
+  }
+
+  async function toggleAccountActive(acc: AccountWithBalanceDTO) {
+    await fetch(`/api/accounts/${acc.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !acc.isActive }),
+    });
+    await refreshAll();
+  }
+
+  const filteredCategories = categories.filter((c) => {
+    if (kindFilter === "ALL") return true;
+    return c.kind === "BOTH" || c.kind === kindFilter;
+  });
+
+  return (
+    <VaultShell
+      activeNavId="settings"
+      ownerInitials={ownerInitials}
+      month={currentMonth}
+      monthLabel={formatMonthLong(currentMonth)}
+      monthShortLabel={formatMonthShort(currentMonth)}
+      onTransactionSaved={() => void refreshAll()}
+    >
+      <div className="flex flex-col gap-xs">
+        <h1 className="font-headline text-headline-lg text-on-background">
+          Settings
+        </h1>
+        <p className="font-body text-body-sm text-text-secondary">
+          Manage your accounts, categories, and subcategories used across VAULT.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
+        {/* Accounts Section */}
+        <section className="lg:col-span-5 bg-surface border border-border rounded-lg p-xl flex flex-col gap-md">
+          <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                ACCOUNTS
+              </span>
+              <Link
+                href="/accounts"
+                className="font-body text-body-sm text-primary hover:underline"
+              >
+                View full balances →
+              </Link>
+            </div>
+            <Button variant="secondary" leadingIcon="add" onClick={openNewAccount}>
+              <span>Add</span>
+            </Button>
+          </div>
+
+          <div className="divide-y divide-border">
+            {accounts.map((acc) => (
+              <div
+                key={acc.id}
+                className={`py-md flex items-center justify-between gap-md ${
+                  acc.isActive ? "" : "opacity-60"
+                }`}
+              >
+                <div className="flex flex-col min-w-0">
+                  <div className="flex items-center gap-xs">
+                    <span className="font-body text-body-md text-on-surface truncate">
+                      {acc.name}
+                    </span>
+                    {!acc.isActive ? <Badge variant="neutral">Archived</Badge> : null}
+                  </div>
+                  <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
+                    {acc.type} · Open {formatInrFromPaise(acc.openingBalancePaise)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-xs shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditAccount(acc)}
+                    aria-label={`Edit ${acc.name}`}
+                    className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                  >
+                    <MaterialIcon name="edit" size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void toggleAccountActive(acc)}
+                    aria-label={
+                      acc.isActive ? `Archive ${acc.name}` : `Restore ${acc.name}`
+                    }
+                    className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                  >
+                    <MaterialIcon
+                      name={acc.isActive ? "archive" : "unarchive"}
+                      size={16}
+                    />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Categories & Subcategories Section */}
+        <section className="lg:col-span-7 bg-surface border border-border rounded-lg p-xl flex flex-col gap-lg">
+          <div className="flex flex-wrap items-center justify-between gap-md">
+            <div className="flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                CATEGORIES &amp; SUBCATEGORIES
+              </span>
+              <div className="flex items-center gap-xs pt-xs">
+                {(["ALL", "EXPENSE", "INCOME"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setKindFilter(tab)}
+                    className={
+                      kindFilter === tab
+                        ? "px-md py-xs rounded bg-surface-raised border border-primary text-primary font-label text-label-md"
+                        : "px-md py-xs rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md"
+                    }
+                  >
+                    {tab === "ALL" ? "All" : tab === "EXPENSE" ? "Expense" : "Income"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <Button variant="primary" leadingIcon="add" onClick={openNewCategory}>
+              <span>Add category</span>
+            </Button>
+          </div>
+
+          <div className="divide-y divide-border">
+            {filteredCategories.map((cat) => (
+              <div key={cat.id} className="py-md flex flex-col gap-sm">
+                <div
+                  className={`flex items-center justify-between gap-md ${
+                    cat.isActive ? "" : "opacity-60"
+                  }`}
+                >
+                  <div className="flex items-center gap-sm flex-wrap">
+                    <span className="font-body text-body-md font-medium text-on-surface">
+                      {cat.name}
+                    </span>
+                    <Badge
+                      variant={
+                        cat.kind === "INCOME"
+                          ? "success"
+                          : cat.kind === "EXPENSE"
+                          ? "neutral"
+                          : "info"
+                      }
+                    >
+                      {cat.kind}
+                    </Badge>
+                    {!cat.isActive ? <Badge variant="warning">Archived</Badge> : null}
+                  </div>
+
+                  <div className="flex items-center gap-xs">
+                    <button
+                      type="button"
+                      onClick={() => openNewSubcategory(cat)}
+                      className="px-sm py-xs rounded bg-surface-raised border border-border font-label text-label-xs text-primary hover:bg-surface-hover"
+                    >
+                      + Subcategory
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditCategory(cat)}
+                      aria-label={`Edit ${cat.name}`}
+                      className="w-8 h-8 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                    >
+                      <MaterialIcon name="edit" size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void toggleCategoryActive(cat)}
+                      aria-label={
+                        cat.isActive ? `Archive ${cat.name}` : `Restore ${cat.name}`
+                      }
+                      className="w-8 h-8 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                    >
+                      <MaterialIcon
+                        name={cat.isActive ? "archive" : "unarchive"}
+                        size={16}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {cat.subcategories.length > 0 ? (
+                  <div className="pl-lg flex flex-wrap gap-xs">
+                    {cat.subcategories.map((sub) => (
+                      <div
+                        key={sub.id}
+                        className={`inline-flex items-center gap-xs px-sm py-xs rounded bg-surface-raised border border-border text-body-sm ${
+                          sub.isActive ? "text-text-secondary" : "text-text-muted opacity-60"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openEditCategory(sub)}
+                          className="hover:text-on-surface"
+                        >
+                          {sub.name}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void toggleCategoryActive(sub)}
+                          aria-label={
+                            sub.isActive
+                              ? `Archive ${sub.name}`
+                              : `Restore ${sub.name}`
+                          }
+                          className="text-text-muted hover:text-on-surface"
+                        >
+                          <MaterialIcon
+                            name={sub.isActive ? "close" : "undo"}
+                            size={14}
+                          />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {/* Category / Subcategory Modal */}
+      <ResponsiveOverlay
+        open={catModalOpen}
+        onClose={() => setCatModalOpen(false)}
+        title={
+          editingCat
+            ? `Edit ${editingCat.name}`
+            : parentForNew
+            ? `Add Subcategory under ${parentForNew.name}`
+            : "Add Category"
+        }
+      >
+        <form onSubmit={handleSaveCategory} className="flex flex-col gap-lg" noValidate>
+          <InputField
+            label={parentForNew || editingCat?.parentId ? "Subcategory name" : "Category name"}
+            placeholder="e.g. Metro"
+            value={catName}
+            onChange={(e) => setCatName(e.target.value)}
+          />
+
+          <label className="flex flex-col gap-xs">
+            <span className="font-label text-label-md text-text-secondary">
+              Applies to
+            </span>
+            <select
+              value={catKind}
+              onChange={(e) =>
+                setCatKind(e.target.value as "EXPENSE" | "INCOME" | "BOTH")
+              }
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+            >
+              <option value="EXPENSE">Expense</option>
+              <option value="INCOME">Income</option>
+              <option value="BOTH">Both (Expense & Income)</option>
+            </select>
+          </label>
+
+          {catError ? (
+            <p role="alert" className="font-body text-body-sm text-negative">
+              {catError}
+            </p>
+          ) : null}
+
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={catSaving}
+            className="w-full min-h-[44px]"
+          >
+            <span>{catSaving ? "Saving…" : editingCat ? "Save changes" : "Create"}</span>
+          </Button>
+        </form>
+      </ResponsiveOverlay>
+
+      {/* Account Modal */}
+      <ResponsiveOverlay
+        open={accModalOpen}
+        onClose={() => setAccModalOpen(false)}
+        title={editingAcc ? `Edit ${editingAcc.name}` : "Add Account"}
+      >
+        <form onSubmit={handleSaveAccount} className="flex flex-col gap-lg" noValidate>
+          <InputField
+            label="Account name"
+            placeholder="e.g. SBI"
+            value={accName}
+            onChange={(e) => setAccName(e.target.value)}
+          />
+
+          <label className="flex flex-col gap-xs">
+            <span className="font-label text-label-md text-text-secondary">
+              Account type
+            </span>
+            <select
+              value={accType}
+              onChange={(e) =>
+                setAccType(e.target.value as "BANK" | "CASH" | "WALLET" | "TELECOM")
+              }
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+            >
+              <option value="BANK">Bank</option>
+              <option value="CASH">Cash</option>
+              <option value="WALLET">Wallet (UPI)</option>
+              <option value="TELECOM">Telecom / Account</option>
+            </select>
+          </label>
+
+          <InputField
+            label="Subtitle (optional)"
+            placeholder="e.g. Primary Bank"
+            value={accSubtitle}
+            onChange={(e) => setAccSubtitle(e.target.value)}
+          />
+
+          <InputField
+            label="Opening balance (INR)"
+            placeholder="0.00"
+            value={accOpeningRupees}
+            onChange={(e) => setAccOpeningRupees(e.target.value)}
+            monospace
+          />
+
+          {accError ? (
+            <p role="alert" className="font-body text-body-sm text-negative">
+              {accError}
+            </p>
+          ) : null}
+
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={accSaving}
+            className="w-full min-h-[44px]"
+          >
+            <span>{accSaving ? "Saving…" : editingAcc ? "Save changes" : "Create account"}</span>
+          </Button>
+        </form>
+      </ResponsiveOverlay>
+    </VaultShell>
+  );
+}

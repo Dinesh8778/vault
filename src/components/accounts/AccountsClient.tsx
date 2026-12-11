@@ -1,0 +1,341 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { VaultShell } from "@/components/layout/VaultShell";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { InputField } from "@/components/ui/InputField";
+import { MaterialIcon } from "@/components/ui/MaterialIcon";
+import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
+import { formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
+import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+
+export interface AccountsClientProps {
+  initialAccounts: AccountWithBalanceDTO[];
+  initialTotalPaise: number;
+  currentMonth: string;
+  ownerInitials: string;
+}
+
+export function AccountsClient({
+  initialAccounts,
+  initialTotalPaise,
+  currentMonth,
+  ownerInitials,
+}: AccountsClientProps) {
+  const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
+  const [totalBalancePaise, setTotalBalancePaise] = useState(initialTotalPaise);
+  const [balancesHidden, setBalancesHidden] = useState(false);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<AccountWithBalanceDTO | null>(
+    null
+  );
+  const [name, setName] = useState("");
+  const [type, setType] = useState<"BANK" | "CASH" | "WALLET" | "TELECOM">("BANK");
+  const [subtitle, setSubtitle] = useState("");
+  const [openingRupees, setOpeningRupees] = useState("0.00");
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const maskOrFormat = (paise: number, options?: { showPositiveSign?: boolean }) =>
+    balancesHidden ? "₹••••••" : formatInrFromPaise(paise, options);
+
+  async function refreshAccounts() {
+    const res = await fetch("/api/accounts?includeInactive=true");
+    if (res.ok) {
+      const json = (await res.json()) as {
+        accounts: AccountWithBalanceDTO[];
+        totalAvailableBalancePaise: number;
+      };
+      setAccounts(json.accounts);
+      setTotalBalancePaise(json.totalAvailableBalancePaise);
+    }
+  }
+
+  function openAddAccount() {
+    setEditingAccount(null);
+    setName("");
+    setType("BANK");
+    setSubtitle("");
+    setOpeningRupees("0.00");
+    setFormError(null);
+    setModalOpen(true);
+  }
+
+  function openEditAccount(account: AccountWithBalanceDTO) {
+    setEditingAccount(account);
+    setName(account.name);
+    setType(account.type);
+    setSubtitle(account.subtitle ?? "");
+    setOpeningRupees(paiseToDecimalString(account.openingBalancePaise));
+    setFormError(null);
+    setModalOpen(true);
+  }
+
+  async function handleSaveAccount(event: FormEvent) {
+    event.preventDefault();
+    setFormError(null);
+    if (!name.trim()) {
+      setFormError("Account name is required.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        name: name.trim(),
+        type,
+        subtitle: subtitle.trim() || null,
+        openingBalanceRupees: openingRupees.trim() || "0",
+      };
+
+      const url = editingAccount
+        ? `/api/accounts/${editingAccount.id}`
+        : "/api/accounts";
+      const method = editingAccount ? "PATCH" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const json = (await res.json()) as { error?: { message?: string } };
+      if (!res.ok) {
+        setFormError(json.error?.message ?? "Could not save account.");
+        return;
+      }
+
+      await refreshAccounts();
+      setModalOpen(false);
+    } catch {
+      setFormError("Network error while saving account.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleToggleActive(account: AccountWithBalanceDTO) {
+    await fetch(`/api/accounts/${account.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !account.isActive }),
+    });
+    await refreshAccounts();
+  }
+
+  const activeCount = accounts.filter((a) => a.isActive).length;
+
+  return (
+    <VaultShell
+      activeNavId="accounts"
+      ownerInitials={ownerInitials}
+      month={currentMonth}
+      monthLabel={formatMonthLong(currentMonth)}
+      monthShortLabel={formatMonthShort(currentMonth)}
+      onTransactionSaved={() => void refreshAccounts()}
+    >
+      <div className="flex flex-wrap items-end justify-between gap-md">
+        <div className="flex flex-col gap-xs">
+          <h1 className="font-headline text-headline-lg text-on-background">
+            Accounts
+          </h1>
+          <p className="font-body text-body-sm text-text-secondary">
+            {activeCount} active accounts · Total {maskOrFormat(totalBalancePaise)} ·
+            Internal transfers are tracked separately from expenses
+          </p>
+        </div>
+
+        <div className="flex items-center gap-sm">
+          <Button
+            variant="secondary"
+            leadingIcon={balancesHidden ? "visibility" : "visibility_off"}
+            onClick={() => setBalancesHidden((prev) => !prev)}
+          >
+            <span>{balancesHidden ? "Show balances" : "Hide balances"}</span>
+          </Button>
+          <Button variant="primary" leadingIcon="add" onClick={openAddAccount}>
+            <span>Add account</span>
+          </Button>
+        </div>
+      </div>
+
+      {accounts.length === 0 ? (
+        <section className="bg-surface border border-border rounded-lg p-xl flex flex-col items-start gap-md">
+          <h2 className="font-headline text-headline-md text-on-surface">
+            No accounts configured yet
+          </h2>
+          <p className="font-body text-body-sm text-text-secondary">
+            Run the seed script for SBI, Cash, PhonePe Wallet, and Airtel Account, or
+            create an account directly.
+          </p>
+          <Button variant="primary" leadingIcon="add" onClick={openAddAccount}>
+            <span>Add account</span>
+          </Button>
+        </section>
+      ) : (
+        <section className="bg-surface border border-border rounded-lg divide-y divide-border">
+          {accounts.map((account) => {
+            const netTransferPaise = account.transferInPaise - account.transferOutPaise;
+
+            return (
+              <div
+                key={account.id}
+                className={`p-lg md:p-xl flex flex-wrap items-center justify-between gap-lg ${
+                  account.isActive ? "" : "opacity-60"
+                }`}
+              >
+                <div className="flex items-center gap-md min-w-[220px]">
+                  <span className="w-11 h-11 rounded bg-surface-raised border border-border flex items-center justify-center text-primary">
+                    <MaterialIcon name={account.icon} size={22} />
+                  </span>
+                  <div className="flex flex-col gap-xs">
+                    <div className="flex items-center gap-sm">
+                      <span className="font-title text-title-md text-on-surface">
+                        {account.name}
+                      </span>
+                      {!account.isActive ? (
+                        <Badge variant="neutral">Archived</Badge>
+                      ) : null}
+                    </div>
+                    <span className="font-body text-body-sm text-text-secondary">
+                      {account.subtitle ?? account.type} · {account.transactionCount}{" "}
+                      entries
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-lg md:gap-xl font-mono text-mono-sm tabular-nums">
+                  <div className="flex flex-col">
+                    <span className="font-label text-label-xs uppercase text-text-secondary">
+                      INCOME
+                    </span>
+                    <span className="text-primary">
+                      {maskOrFormat(account.incomePaise, { showPositiveSign: true })}
+                    </span>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="font-label text-label-xs uppercase text-text-secondary">
+                      EXPENSES
+                    </span>
+                    <span className="text-negative">
+                      {balancesHidden
+                        ? "₹••••"
+                        : `-${formatInrFromPaise(account.expensePaise)}`}
+                    </span>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="font-label text-label-xs uppercase text-text-secondary">
+                      TRANSFERS
+                    </span>
+                    <span className="text-info">
+                      {maskOrFormat(netTransferPaise, { showPositiveSign: true })}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-lg ml-auto">
+                  <span className="font-mono text-mono-md text-on-surface tabular-nums">
+                    {maskOrFormat(account.balancePaise)}
+                  </span>
+                  <div className="flex items-center gap-xs">
+                    <button
+                      type="button"
+                      onClick={() => openEditAccount(account)}
+                      aria-label={`Edit ${account.name}`}
+                      className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface hover:bg-surface-hover"
+                    >
+                      <MaterialIcon name="edit" size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleActive(account)}
+                      aria-label={
+                        account.isActive
+                          ? `Archive ${account.name}`
+                          : `Restore ${account.name}`
+                      }
+                      title={account.isActive ? "Archive account" : "Restore account"}
+                      className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface hover:bg-surface-hover"
+                    >
+                      <MaterialIcon
+                        name={account.isActive ? "archive" : "unarchive"}
+                        size={16}
+                      />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      <ResponsiveOverlay
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingAccount ? `Edit ${editingAccount.name}` : "Add Account"}
+        subtitle="Opening balance is stored in exact integer paise."
+      >
+        <form onSubmit={handleSaveAccount} className="flex flex-col gap-lg" noValidate>
+          <InputField
+            label="Account name"
+            placeholder="e.g. SBI"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+
+          <label className="flex flex-col gap-xs">
+            <span className="font-label text-label-md text-text-secondary">
+              Account type
+            </span>
+            <select
+              value={type}
+              onChange={(e) =>
+                setType(e.target.value as "BANK" | "CASH" | "WALLET" | "TELECOM")
+              }
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+            >
+              <option value="BANK">Bank</option>
+              <option value="CASH">Cash</option>
+              <option value="WALLET">Wallet (UPI)</option>
+              <option value="TELECOM">Telecom / Account</option>
+            </select>
+          </label>
+
+          <InputField
+            label="Subtitle (optional)"
+            placeholder="e.g. Primary Bank"
+            value={subtitle}
+            onChange={(e) => setSubtitle(e.target.value)}
+          />
+
+          <InputField
+            label="Opening balance (INR)"
+            placeholder="0.00"
+            value={openingRupees}
+            onChange={(e) => setOpeningRupees(e.target.value)}
+            monospace
+          />
+
+          {formError ? (
+            <p role="alert" className="font-body text-body-sm text-negative">
+              {formError}
+            </p>
+          ) : null}
+
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={saving}
+            className="w-full min-h-[44px]"
+          >
+            <span>{saving ? "Saving…" : editingAccount ? "Save changes" : "Create account"}</span>
+          </Button>
+        </form>
+      </ResponsiveOverlay>
+    </VaultShell>
+  );
+}
