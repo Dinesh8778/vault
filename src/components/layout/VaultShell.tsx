@@ -65,7 +65,12 @@ export function VaultShell({
       return;
     }
 
-    if (!providedAccounts || !providedCategories || !providedPeople) {
+    const needsMeta =
+      (!providedAccounts && fetchedAccounts.length === 0) ||
+      (!providedCategories && fetchedCategories.length === 0) ||
+      (!providedPeople && fetchedPeople.length === 0);
+
+    if (needsMeta) {
       try {
         const [accRes, catRes, pplRes] = await Promise.all([
           fetch("/api/accounts"),

@@ -125,8 +125,8 @@ export function SettlementsClient({
               onClick={() => setFilterTab("PENDING")}
               className={
                 filterTab === "PENDING"
-                  ? "px-md py-xs rounded-sm bg-surface-raised text-on-surface font-label text-label-md"
-                  : "px-md py-xs rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
+                  ? "px-md py-xs min-h-[44px] rounded-sm bg-surface-raised text-on-surface font-label text-label-md"
+                  : "px-md py-xs min-h-[44px] rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
               }
             >
               Pending ({summary.pendingCount})
@@ -136,8 +136,8 @@ export function SettlementsClient({
               onClick={() => setFilterTab("SETTLED")}
               className={
                 filterTab === "SETTLED"
-                  ? "px-md py-xs rounded-sm bg-surface-raised text-on-surface font-label text-label-md"
-                  : "px-md py-xs rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
+                  ? "px-md py-xs min-h-[44px] rounded-sm bg-surface-raised text-on-surface font-label text-label-md"
+                  : "px-md py-xs min-h-[44px] rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
               }
             >
               Settled

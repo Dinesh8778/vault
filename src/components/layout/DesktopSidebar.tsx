@@ -30,7 +30,7 @@ export function DesktopSidebar({
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Expand navigation drawer"
-            className="w-10 h-10 rounded bg-surface-raised border border-border font-headline text-label-md text-on-surface flex items-center justify-center hover:bg-surface-hover transition-colors duration-state-change"
+            className="w-11 h-11 rounded bg-surface-raised border border-border font-headline text-label-md text-on-surface flex items-center justify-center hover:bg-surface-hover transition-colors duration-state-change"
           >
             V.
           </button>
@@ -44,7 +44,7 @@ export function DesktopSidebar({
                     key={item.id}
                     title={`${item.label} (${item.phaseHint})`}
                     aria-disabled="true"
-                    className="w-10 h-10 rounded text-text-muted flex items-center justify-center cursor-not-allowed opacity-60"
+                    className="w-11 h-11 rounded text-text-muted flex items-center justify-center cursor-not-allowed opacity-60"
                   >
                     <MaterialIcon name={item.icon} size={20} />
                   </span>
@@ -59,8 +59,8 @@ export function DesktopSidebar({
                   aria-current={isActive ? "page" : undefined}
                   className={
                     isActive
-                      ? "w-10 h-10 rounded bg-surface-raised border border-border text-primary flex items-center justify-center"
-                      : "w-10 h-10 rounded text-text-secondary hover:bg-surface-hover hover:text-on-surface flex items-center justify-center transition-colors duration-state-change"
+                      ? "w-11 h-11 rounded bg-surface-raised border border-border text-primary flex items-center justify-center"
+                      : "w-11 h-11 rounded text-text-secondary hover:bg-surface-hover hover:text-on-surface flex items-center justify-center transition-colors duration-state-change"
                   }
                 >
                   <MaterialIcon name={item.icon} size={20} />
@@ -76,7 +76,7 @@ export function DesktopSidebar({
           disabled={locking}
           aria-label="Lock VAULT"
           title="Lock VAULT"
-          className="w-10 h-10 rounded text-primary hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change"
+          className="w-11 h-11 rounded text-primary hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change"
         >
           <MaterialIcon name="shield_lock" size={18} />
         </button>
@@ -145,7 +145,7 @@ function SidebarContent({
                   type="button"
                   onClick={onCloseDrawer}
                   aria-label="Close menu"
-                  className="text-text-secondary hover:text-on-surface"
+                  className="w-11 h-11 rounded inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
                 >
                   <MaterialIcon name="close" size={18} />
                 </button>
@@ -214,7 +214,7 @@ function SidebarContent({
           type="button"
           onClick={onLockVault}
           disabled={locking}
-          className="w-full flex items-center justify-between px-md py-sm rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change min-h-[38px]"
+          className="w-full flex items-center justify-between px-md py-sm rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change min-h-[44px]"
         >
           <span className="font-label text-label-md">
             {locking ? "Locking..." : "Lock VAULT"}

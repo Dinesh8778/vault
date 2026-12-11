@@ -67,7 +67,7 @@ export function ResponsiveOverlay({
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="w-[40px] h-[40px] -mr-xs inline-flex items-center justify-center rounded text-text-secondary hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change"
+            className="w-[44px] h-[44px] -mr-xs inline-flex items-center justify-center rounded text-text-secondary hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change"
           >
             <MaterialIcon name="close" size={20} />
           </button>

@@ -362,7 +362,7 @@ export function SettingsClient({
                       type="button"
                       onClick={() => openEditAccount(acc)}
                       aria-label={`Edit ${acc.name}`}
-                      className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
                     >
                       <MaterialIcon name="edit" size={16} />
                     </button>
@@ -372,7 +372,7 @@ export function SettingsClient({
                       aria-label={
                         acc.isActive ? `Archive ${acc.name}` : `Restore ${acc.name}`
                       }
-                      className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
                     >
                       <MaterialIcon
                         name={acc.isActive ? "archive" : "unarchive"}
@@ -440,7 +440,7 @@ export function SettingsClient({
                         type="button"
                         onClick={() => openEditPerson(p)}
                         aria-label={`Edit ${p.name}`}
-                        className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                        className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
                       >
                         <MaterialIcon name="edit" size={16} />
                       </button>
@@ -450,7 +450,7 @@ export function SettingsClient({
                         aria-label={
                           p.isActive ? `Archive ${p.name}` : `Restore ${p.name}`
                         }
-                        className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                        className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
                       >
                         <MaterialIcon
                           name={p.isActive ? "archive" : "unarchive"}
@@ -507,8 +507,8 @@ export function SettingsClient({
                     onClick={() => setKindFilter(tab)}
                     className={
                       kindFilter === tab
-                        ? "px-md py-xs rounded bg-surface-raised border border-primary text-primary font-label text-label-md"
-                        : "px-md py-xs rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md"
+                        ? "px-md py-xs min-h-[44px] rounded bg-surface-raised border border-primary text-primary font-label text-label-md"
+                        : "px-md py-xs min-h-[44px] rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md"
                     }
                   >
                     {tab === "ALL" ? "All" : tab === "EXPENSE" ? "Expense" : "Income"}
@@ -552,7 +552,7 @@ export function SettingsClient({
                     <button
                       type="button"
                       onClick={() => openNewSubcategory(cat)}
-                      className="px-sm py-xs rounded bg-surface-raised border border-border font-label text-label-xs text-primary hover:bg-surface-hover"
+                      className="px-sm py-xs min-h-[44px] rounded bg-surface-raised border border-border font-label text-label-xs text-primary hover:bg-surface-hover"
                     >
                       + Subcategory
                     </button>
@@ -560,7 +560,7 @@ export function SettingsClient({
                       type="button"
                       onClick={() => openEditCategory(cat)}
                       aria-label={`Edit ${cat.name}`}
-                      className="w-8 h-8 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
                     >
                       <MaterialIcon name="edit" size={16} />
                     </button>
@@ -570,7 +570,7 @@ export function SettingsClient({
                       aria-label={
                         cat.isActive ? `Archive ${cat.name}` : `Restore ${cat.name}`
                       }
-                      className="w-8 h-8 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
                     >
                       <MaterialIcon
                         name={cat.isActive ? "archive" : "unarchive"}
@@ -585,14 +585,14 @@ export function SettingsClient({
                     {cat.subcategories.map((sub) => (
                       <div
                         key={sub.id}
-                        className={`inline-flex items-center gap-xs px-sm py-xs rounded bg-surface-raised border border-border text-body-sm ${
+                        className={`inline-flex items-center gap-xs pl-sm rounded bg-surface-raised border border-border text-body-sm min-h-[44px] ${
                           sub.isActive ? "text-text-secondary" : "text-text-muted opacity-60"
                         }`}
                       >
                         <button
                           type="button"
                           onClick={() => openEditCategory(sub)}
-                          className="hover:text-on-surface"
+                          className="hover:text-on-surface min-h-[44px] px-xs"
                         >
                           {sub.name}
                         </button>
@@ -604,7 +604,7 @@ export function SettingsClient({
                               ? `Archive ${sub.name}`
                               : `Restore ${sub.name}`
                           }
-                          className="text-text-muted hover:text-on-surface"
+                          className="text-text-muted hover:text-on-surface min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                         >
                           <MaterialIcon
                             name={sub.isActive ? "close" : "undo"}

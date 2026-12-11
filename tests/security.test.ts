@@ -1,0 +1,230 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { NextRequest } from "next/server";
+import { describe, expect, it } from "vitest";
+import { requireApiAuth } from "@/lib/auth/middleware";
+import { verifyOwnerPassphrase, hashOwnerPassphrase } from "@/lib/auth/password";
+import { LoginRateLimiter } from "@/lib/auth/rate-limit";
+import {
+  createSessionToken,
+  verifySessionToken,
+} from "@/lib/auth/session";
+import { proxy } from "@/proxy";
+import {
+  computeAccountBalanceBreakdown,
+  computeDailySpendSeries,
+  computeLedgerTotals,
+} from "@/services/balance";
+import { createIsolatedPgLiteDatabase } from "./helpers/pglite-import-gateway";
+
+describe("Phase 6 Security & Soft-Deletion Audit", () => {
+  it("enforces password hashing, session expiry, tamper detection, and rate limiting", async () => {
+    const hash = await hashOwnerPassphrase("VaultSecret#2026");
+    expect(hash).not.toBe("VaultSecret#2026");
+    expect(await verifyOwnerPassphrase("VaultSecret#2026", hash)).toBe(true);
+    expect(await verifyOwnerPassphrase("wrong-passphrase", hash)).toBe(false);
+
+    const secret = "a-very-long-test-session-secret-key-32-chars-minimum";
+    const { token } = await createSessionToken({
+      name: "Dinesh",
+      initials: "DK",
+      secret,
+      ttlSeconds: 60,
+      nowSeconds: 1000,
+    });
+
+    const validCheck = await verifySessionToken(token, secret, 1030);
+    expect(validCheck.valid).toBe(true);
+
+    const expiredCheck = await verifySessionToken(token, secret, 1061);
+    expect(expiredCheck.valid).toBe(false);
+    if (!expiredCheck.valid) {
+      expect(expiredCheck.reason).toBe("expired");
+    }
+
+    const tamperedToken = `${token.slice(0, -4)}xxxx`;
+    const tamperedCheck = await verifySessionToken(tamperedToken, secret, 1030);
+    expect(tamperedCheck.valid).toBe(false);
+
+    const limiter = new LoginRateLimiter(new Map());
+    for (let i = 0; i < 5; i += 1) {
+      expect(limiter.check("ip:test", 5, 300, 10_000).allowed).toBe(true);
+      limiter.recordFailure("ip:test", 5, 300, 10_000 + i * 100);
+    }
+    const blocked = limiter.check("ip:test", 5, 300, 11_000);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+
+    // Resets after window elapses
+    expect(limiter.check("ip:test", 5, 300, 320_000).allowed).toBe(true);
+  });
+
+  it("blocks unauthenticated requests on all financial API routes and pages", async () => {
+    const prevSecret = process.env.VAULT_SESSION_SECRET;
+    process.env.VAULT_SESSION_SECRET =
+      "test-session-secret-minimum-32-characters-long-1234";
+
+    try {
+      const protectedApiPaths = [
+        "/api/overview",
+        "/api/transactions",
+        "/api/transactions/export",
+        "/api/accounts",
+        "/api/accounts/acc_1/adjustments",
+        "/api/categories",
+        "/api/people",
+        "/api/settlements",
+        "/api/trips",
+        "/api/settings/vault",
+        "/api/reconciliation",
+        "/api/merge/review",
+      ];
+
+      for (const apiPath of protectedApiPaths) {
+        const req = new NextRequest(`http://localhost:3000${apiPath}`);
+        const res = await proxy(req);
+        expect(res.status).toBe(401);
+
+        const middlewareAuth = await requireApiAuth(req);
+        expect(middlewareAuth.ok).toBe(false);
+        if (!middlewareAuth.ok) {
+          expect(middlewareAuth.response.status).toBe(401);
+        }
+      }
+
+      // Unauthenticated protected page must redirect to /login
+      const pageReq = new NextRequest("http://localhost:3000/transactions");
+      const pageRes = await proxy(pageReq);
+      expect(pageRes.status).toBe(307);
+      expect(pageRes.headers.get("location")).toContain("/login");
+
+      // Public /api/health passes without auth
+      const healthReq = new NextRequest("http://localhost:3000/api/health");
+      const healthRes = await proxy(healthReq);
+      expect(healthRes.status).toBe(200);
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.VAULT_SESSION_SECRET;
+      } else {
+        process.env.VAULT_SESSION_SECRET = prevSecret;
+      }
+    }
+  });
+
+  it("never exposes DB URLs, session secrets, password hashes, or Prisma in client components or NEXT_PUBLIC vars", () => {
+    const srcDir = path.resolve(process.cwd(), "src");
+
+    function walk(dir: string): string[] {
+      const out: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walk(full));
+        else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
+          out.push(full);
+        }
+      }
+      return out;
+    }
+
+    const files = walk(srcDir);
+    for (const file of files) {
+      const content = fs.readFileSync(file, "utf8");
+      expect(content).not.toMatch(/NEXT_PUBLIC_DATABASE_URL/);
+      expect(content).not.toMatch(/NEXT_PUBLIC_.*SECRET/);
+      expect(content).not.toMatch(/NEXT_PUBLIC_.*PASSWORD/);
+
+      if (content.includes('"use client"') || content.includes("'use client'")) {
+        expect(content).not.toMatch(/@\/lib\/db/);
+        expect(content).not.toMatch(/@\/lib\/env/);
+        expect(content).not.toContain("DATABASE_URL");
+        expect(content).not.toContain("VAULT_SESSION_SECRET");
+        expect(content).not.toContain("VAULT_PASSWORD_HASH");
+      }
+    }
+  });
+
+  it("strictly excludes soft-deleted transactions from balances, totals, spend series, and shares", async () => {
+    const db = await createIsolatedPgLiteDatabase();
+    try {
+      const accId = (
+        await db.query<{ id: string }>(`SELECT "id" FROM "Account" WHERE "name" = 'SBI'`)
+      ).rows[0].id;
+      const catId = (
+        await db.query<{ id: string }>(`SELECT "id" FROM "Category" WHERE "slug" = 'food'`)
+      ).rows[0].id;
+      const personId = crypto.randomUUID();
+      await db.query(
+        `INSERT INTO "Person" ("id", "name", "updatedAt") VALUES ($1, 'TestFriend', NOW())`,
+        [personId]
+      );
+
+      const activeTxId = crypto.randomUUID();
+      const deletedTxId = crypto.randomUUID();
+
+      await db.query(
+        `INSERT INTO "Transaction" ("id", "type", "amountPaise", "occurredAt", "accountId", "categoryId", "note", "isDeleted", "updatedAt")
+         VALUES ($1, 'EXPENSE', 20000, '2026-12-05T12:00:00Z', $2, $3, 'Active dinner', false, NOW())`,
+        [activeTxId, accId, catId]
+      );
+      await db.query(
+        `INSERT INTO "Transaction" ("id", "type", "amountPaise", "mySharePaise", "isShared", "occurredAt", "accountId", "categoryId", "note", "isDeleted", "deletedAt", "updatedAt")
+         VALUES ($1, 'EXPENSE', 99900, 49950, true, '2026-12-06T12:00:00Z', $2, $3, 'Deleted expense', true, NOW(), NOW())`,
+        [deletedTxId, accId, catId]
+      );
+      await db.query(
+        `INSERT INTO "TransactionShare" ("id", "transactionId", "personId", "amountPaise", "updatedAt")
+         VALUES ($1, $2, $3, 49950, NOW())`,
+        [crypto.randomUUID(), deletedTxId, personId]
+      );
+
+      const allTxs = (
+        await db.query<{
+          id: string;
+          type: "EXPENSE" | "INCOME" | "TRANSFER";
+          amountPaise: string;
+          mySharePaise: string | null;
+          isShared: boolean;
+          accountId: string | null;
+          toAccountId: string | null;
+          occurredAt: Date;
+          isDeleted: boolean;
+        }>(
+          `SELECT "id", "type", "amountPaise"::text, "mySharePaise"::text, "isShared", "accountId", "toAccountId", "occurredAt", "isDeleted" FROM "Transaction"`
+        )
+      ).rows.map((r) => ({
+        ...r,
+        amountPaise: BigInt(r.amountPaise),
+        mySharePaise: r.mySharePaise !== null ? BigInt(r.mySharePaise) : null,
+      }));
+
+      const breakdown = computeAccountBalanceBreakdown(
+        { id: accId, openingBalancePaise: 0n },
+        allTxs,
+        [],
+        []
+      );
+      expect(breakdown.expensePaise).toBe(20000n);
+      expect(breakdown.balancePaise).toBe(-20000n);
+      expect(breakdown.transactionCount).toBe(1);
+
+      const totals = computeLedgerTotals(allTxs);
+      expect(totals.totalExpensePaise).toBe(20000n);
+      expect(totals.transactionCount).toBe(1);
+
+      const series = computeDailySpendSeries(allTxs, 2026, 12);
+      expect(series.find((p) => p.day === 5)?.amountPaise).toBe(20000n);
+      expect(series.find((p) => p.day === 6)?.amountPaise).toBe(0n);
+
+      const activeShares = await db.query<{ id: string }>(
+        `SELECT sh."id"
+         FROM "TransactionShare" sh
+         JOIN "Transaction" t ON t."id" = sh."transactionId"
+         WHERE t."isDeleted" = false`
+      );
+      expect(activeShares.rows).toHaveLength(0);
+    } finally {
+      await db.close();
+    }
+  });
+});

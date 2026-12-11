@@ -30,8 +30,8 @@ export function OverviewClient({
   ownerInitials,
 }: OverviewClientProps) {
   const [overview, setOverview] = useState<OverviewSummaryDTO>(initialOverview);
-  const [categories, setCategories] = useState<CategoryDTO[]>(initialCategories);
-  const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
+  const [categories] = useState<CategoryDTO[]>(initialCategories);
+  const [people] = useState<PersonDTO[]>(initialPeople);
   const [amountsHidden, setAmountsHidden] = useState(false);
   const [loadingMonth, setLoadingMonth] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -49,21 +49,11 @@ export function OverviewClient({
   async function refreshOverview(targetMonth: string = overview.month) {
     setLoadingMonth(true);
     try {
-      const [ovRes, catRes, pplRes] = await Promise.all([
-        fetch(`/api/overview?month=${encodeURIComponent(targetMonth)}`),
-        fetch("/api/categories"),
-        fetch("/api/people"),
-      ]);
+      const ovRes = await fetch(
+        `/api/overview?month=${encodeURIComponent(targetMonth)}`
+      );
       if (ovRes.ok) {
         setOverview((await ovRes.json()) as OverviewSummaryDTO);
-      }
-      if (catRes.ok) {
-        const nextCat = (await catRes.json()) as { categories?: CategoryDTO[] };
-        if (nextCat.categories) setCategories(nextCat.categories);
-      }
-      if (pplRes.ok) {
-        const nextPpl = (await pplRes.json()) as { people?: PersonDTO[] };
-        if (nextPpl.people) setPeople(nextPpl.people);
       }
     } finally {
       setLoadingMonth(false);
@@ -160,7 +150,7 @@ export function OverviewClient({
                 type="button"
                 onClick={() => setAmountsHidden((prev) => !prev)}
                 aria-label={amountsHidden ? "Show amounts" : "Hide amounts"}
-                className="inline-flex items-center gap-xs text-text-secondary hover:text-on-surface transition-colors duration-state-change px-sm py-xs rounded hover:bg-surface-hover min-h-[36px]"
+                className="inline-flex items-center gap-xs text-text-secondary hover:text-on-surface transition-colors duration-state-change px-sm py-xs rounded hover:bg-surface-hover min-h-[44px]"
               >
                 <MaterialIcon
                   name={amountsHidden ? "visibility_off" : "visibility"}

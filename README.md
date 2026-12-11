@@ -146,3 +146,40 @@ npm run merge:expenses -- --file=./data/Expenses.xlsx
 ```
 
 3. Review any ambiguous or unmatched entries manually in Settings → **Workbook Merge Review** (`/settings/merge-review`).
+
+---
+
+## Backup, Recovery & Vercel Deployment (Phase 6)
+
+### Automated PostgreSQL Backups & Restore Procedure
+
+1. **Neon Continuous Point-in-Time Recovery (PITR)**:
+   - VAULT's Neon project (`sparkling-snow-33626767`, `production` branch) retains WAL history (`history_retention_seconds: 21600`, 6 hours on Free tier) for instant branch-based point-in-time recovery:
+     ```bash
+     neon branches create --project-id sparkling-snow-33626767 --parent production --name restore-verify
+     neon snapshots create --project-id sparkling-snow-33626767 --branch production --name pre-change
+     ```
+2. **Automated Daily Logical Backups + Restore Verification**:
+   - [`.github/workflows/daily-backup.yml`](.github/workflows/daily-backup.yml) runs `npm run db:backup -- --verify-restore` daily (`03:00 IST`) when `DATABASE_URL` and `DATABASE_URL_UNPOOLED` are configured in GitHub Repository Secrets, uploading both JSON snapshot and CSV recovery artifacts for 30 days.
+   - Run locally anytime to generate a SHA-256 verified JSON backup + CSV recovery file and verify full PostgreSQL restore parity in an isolated database:
+     ```bash
+     npm run db:backup -- --verify-restore
+     ```
+3. **CSV Export Recovery**:
+   - Export filtered or full transaction history anytime via `/transactions` (**Export CSV**) or `GET /api/transactions/export`.
+
+### Vercel Production Deployment
+
+1. Connect the GitHub repository (`Dinesh8778/vault`) in Vercel (or run `npx vercel@latest --prod` after `npx vercel login`).
+2. Configure **Build Command**: `npx prisma migrate deploy && npm run build` (or run `npx prisma migrate deploy` securely before/during release).
+3. Configure **Production Environment Variables** in Vercel:
+   - `DATABASE_URL` (Neon pooled URL)
+   - `DATABASE_URL_UNPOOLED` (Neon direct URL for migrations)
+   - `VAULT_OWNER_NAME`
+   - `VAULT_OWNER_INITIALS`
+   - `VAULT_PASSWORD_HASH` (bcrypt hash)
+   - `VAULT_SESSION_SECRET` (32+ random characters)
+   - `VAULT_SESSION_TTL_SECONDS` (e.g., `604800`)
+4. Verify live endpoints after deployment:
+   - `GET /api/health` returns `{ "status": "ok", "database": "connected" }`
+   - Unlock via `/login`, create/edit a transaction, inspect `/accounts` + `/settlements`, and download CSV via `/api/transactions/export`.

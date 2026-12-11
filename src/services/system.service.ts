@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 export interface SystemHealthStatus {
   status: "ok" | "degraded";
   service: "vault-api";
-  phase: "phase-0";
+  phase: "mvp";
   database: "connected" | "unconfigured" | "unreachable";
   timestamp: string;
 }
@@ -15,7 +15,7 @@ export async function getSystemHealthStatus(): Promise<SystemHealthStatus> {
     return {
       status: "degraded",
       service: "vault-api",
-      phase: "phase-0",
+      phase: "mvp",
       database: "unconfigured",
       timestamp,
     };
@@ -26,7 +26,7 @@ export async function getSystemHealthStatus(): Promise<SystemHealthStatus> {
     return {
       status: "ok",
       service: "vault-api",
-      phase: "phase-0",
+      phase: "mvp",
       database: "connected",
       timestamp,
     };
@@ -34,7 +34,7 @@ export async function getSystemHealthStatus(): Promise<SystemHealthStatus> {
     return {
       status: "degraded",
       service: "vault-api",
-      phase: "phase-0",
+      phase: "mvp",
       database: "unreachable",
       timestamp,
     };

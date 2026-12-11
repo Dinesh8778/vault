@@ -341,17 +341,17 @@ export function AccountsClient({
                       onClick={() => openReconcileAccount(account)}
                       aria-label={`Reconcile ${account.name}`}
                       title="Reconcile / Adjust balance"
-                      className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-primary hover:bg-surface-hover"
+                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-primary hover:bg-surface-hover"
                     >
-                      <MaterialIcon name="balance" size={16} />
+                      <MaterialIcon name="balance" size={18} />
                     </button>
                     <button
                       type="button"
                       onClick={() => openEditAccount(account)}
                       aria-label={`Edit ${account.name}`}
-                      className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface hover:bg-surface-hover"
+                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface hover:bg-surface-hover"
                     >
-                      <MaterialIcon name="edit" size={16} />
+                      <MaterialIcon name="edit" size={18} />
                     </button>
                     <button
                       type="button"
@@ -362,11 +362,11 @@ export function AccountsClient({
                           : `Restore ${account.name}`
                       }
                       title={account.isActive ? "Archive account" : "Restore account"}
-                      className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface hover:bg-surface-hover"
+                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface hover:bg-surface-hover"
                     >
                       <MaterialIcon
                         name={account.isActive ? "archive" : "unarchive"}
-                        size={16}
+                        size={18}
                       />
                     </button>
                   </div>

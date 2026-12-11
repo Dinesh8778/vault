@@ -53,9 +53,9 @@ export function TransactionsClient({
     useState<TransactionDTO[]>(initialTransactions);
   const [totals, setTotals] = useState(initialTotals);
   const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
-  const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
-  const [categories, setCategories] = useState<CategoryDTO[]>(initialCategories);
-  const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
+  const [accounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
+  const [categories] = useState<CategoryDTO[]>(initialCategories);
+  const [people] = useState<PersonDTO[]>(initialPeople);
   const [loading, setLoading] = useState(false);
 
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -73,12 +73,7 @@ export function TransactionsClient({
       if (nextFilters.categoryId) params.set("categoryId", nextFilters.categoryId);
       if (cursor) params.set("cursor", cursor);
 
-      const [txRes, accRes, catRes, pplRes] = await Promise.all([
-        fetch(`/api/transactions?${params.toString()}`),
-        cursor ? Promise.resolve(null) : fetch("/api/accounts"),
-        cursor ? Promise.resolve(null) : fetch("/api/categories"),
-        cursor ? Promise.resolve(null) : fetch("/api/people"),
-      ]);
+      const txRes = await fetch(`/api/transactions?${params.toString()}`);
 
       if (txRes.ok) {
         const data = (await txRes.json()) as {
@@ -91,23 +86,6 @@ export function TransactionsClient({
         );
         setTotals(data.totals);
         setNextCursor(data.nextCursor);
-      }
-
-      if (accRes?.ok) {
-        const accJson = (await accRes.json()) as {
-          accounts?: AccountWithBalanceDTO[];
-        };
-        if (accJson.accounts) setAccounts(accJson.accounts);
-      }
-
-      if (catRes?.ok) {
-        const catJson = (await catRes.json()) as { categories?: CategoryDTO[] };
-        if (catJson.categories) setCategories(catJson.categories);
-      }
-
-      if (pplRes?.ok) {
-        const pplJson = (await pplRes.json()) as { people?: PersonDTO[] };
-        if (pplJson.people) setPeople(pplJson.people);
       }
     } finally {
       setLoading(false);
@@ -169,11 +147,11 @@ export function TransactionsClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-sm">
-          <a
-            href={exportHref}
-            download
-            className="inline-flex items-center justify-center gap-sm font-body text-label-md rounded transition-colors duration-state-change bg-surface-raised text-on-surface-raised border border-border px-lg py-md min-h-[40px] hover:bg-surface-hover"
-          >
+            <a
+              href={exportHref}
+              download
+              className="inline-flex items-center justify-center gap-sm font-body text-label-md rounded transition-colors duration-state-change bg-surface-raised text-on-surface-raised border border-border px-lg py-md min-h-[44px] hover:bg-surface-hover"
+            >
             <MaterialIcon name="download" size={18} />
             <span>Export CSV</span>
           </a>
@@ -187,7 +165,7 @@ export function TransactionsClient({
       <section className="bg-surface border border-border rounded-lg p-md flex flex-col gap-md">
         <div className="flex flex-wrap items-center justify-between gap-md border-b border-border pb-md">
           <div className="flex flex-wrap items-center gap-sm">
-            <label className="flex items-center gap-xs bg-surface-raised border border-border rounded px-md py-xs text-body-sm text-on-surface min-h-[40px]">
+            <label className="flex items-center gap-xs bg-surface-raised border border-border rounded px-md text-body-sm text-on-surface min-h-[44px]">
               <span className="font-label text-label-xs uppercase text-text-secondary">
                 Month
               </span>
@@ -198,7 +176,7 @@ export function TransactionsClient({
                 onChange={(e) => {
                   if (e.target.value) applyFilters({ month: e.target.value });
                 }}
-                className="bg-transparent border-0 p-0 font-mono text-mono-sm text-on-surface focus:outline-none"
+                className="bg-transparent border-0 p-0 min-h-[44px] font-mono text-mono-sm text-on-surface focus:outline-none"
               />
             </label>
 
@@ -206,7 +184,7 @@ export function TransactionsClient({
               aria-label="Account filter"
               value={accountId}
               onChange={(e) => applyFilters({ accountId: e.target.value })}
-              className="bg-surface-raised border border-border rounded px-md py-xs text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[40px]"
+              className="bg-surface-raised border border-border rounded px-md py-xs text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
             >
               <option value="">Account: All ({accounts.length})</option>
               {accounts.map((acc) => (
@@ -220,7 +198,7 @@ export function TransactionsClient({
               aria-label="Category filter"
               value={categoryId}
               onChange={(e) => applyFilters({ categoryId: e.target.value })}
-              className="bg-surface-raised border border-border rounded px-md py-xs text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[40px]"
+              className="bg-surface-raised border border-border rounded px-md py-xs text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
             >
               <option value="">Category: All ({categories.length})</option>
               {categories.map((cat) => (

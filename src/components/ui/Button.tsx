@@ -15,15 +15,15 @@ const BASE_CLASSES =
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary text-on-primary font-semibold px-lg py-md min-h-[40px] hover:bg-primary-dark active:scale-[0.99] disabled:bg-surface-raised disabled:text-text-muted disabled:border disabled:border-border disabled:active:scale-100",
+    "bg-primary text-on-primary font-semibold px-lg py-md min-h-[44px] hover:bg-primary-dark active:scale-[0.99] disabled:bg-surface-raised disabled:text-text-muted disabled:border disabled:border-border disabled:active:scale-100",
   secondary:
-    "bg-surface-raised text-on-surface-raised border border-border px-lg py-md min-h-[40px] hover:bg-surface-hover disabled:text-text-muted disabled:opacity-60",
+    "bg-surface-raised text-on-surface-raised border border-border px-lg py-md min-h-[44px] hover:bg-surface-hover disabled:text-text-muted disabled:opacity-60",
   tertiary:
-    "bg-transparent text-text-secondary px-md py-sm min-h-[36px] hover:bg-surface-hover hover:text-on-surface disabled:text-text-muted",
+    "bg-transparent text-text-secondary px-md py-sm min-h-[44px] hover:bg-surface-hover hover:text-on-surface disabled:text-text-muted",
   destructive:
-    "bg-negative-tint text-on-negative-tint border border-border px-lg py-md min-h-[40px] hover:bg-negative hover:text-on-negative disabled:opacity-60",
+    "bg-negative-tint text-on-negative-tint border border-border px-lg py-md min-h-[44px] hover:bg-negative hover:text-on-negative disabled:opacity-60",
   icon:
-    "w-[40px] h-[40px] bg-surface-raised border border-border text-text-secondary hover:text-on-surface hover:bg-surface-hover disabled:text-text-muted",
+    "w-[44px] h-[44px] bg-surface-raised border border-border text-text-secondary hover:text-on-surface hover:bg-surface-hover disabled:text-text-muted",
 };
 
 export function Button({

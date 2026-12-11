@@ -40,7 +40,7 @@ export function MobileTopBar({
               onChange={(e) => {
                 if (e.target.value) onMonthChange(e.target.value);
               }}
-              className="absolute inset-0 opacity-0 cursor-pointer"
+              className="absolute inset-0 w-full h-full min-h-[44px] opacity-0 cursor-pointer"
             />
             <MaterialIcon name="expand_more" size={16} className="text-text-secondary" />
           </label>
