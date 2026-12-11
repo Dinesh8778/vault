@@ -32,7 +32,7 @@ export function getRequiredSessionSecret(): string {
 }
 
 export function getRequiredPasswordHash(): string {
-  const hash = process.env.VAULT_PASSWORD_HASH;
+  const hash = process.env.VAULT_PASSWORD_HASH?.replace(/\\\$/g, "$");
   if (!hash) {
     throw new Error(
       "VAULT_PASSWORD_HASH is not configured. Generate a bcrypt hash and set it in .env."

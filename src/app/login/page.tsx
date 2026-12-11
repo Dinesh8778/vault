@@ -22,7 +22,7 @@ export default async function LoginPage() {
             PRIVATE SYSTEM · OWNER ONLY
           </span>
         </div>
-        <Badge variant="info">PHASE 0</Badge>
+        <Badge variant="info">PRIVATE</Badge>
       </header>
 
       {/* Centered quiet luxury lock block */}
