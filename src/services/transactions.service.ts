@@ -50,6 +50,7 @@ export interface TransactionDTO {
   fromPlace: string | null;
   toPlace: string | null;
   tripId: string | null;
+  tripName: string | null;
   paidByPersonId: string | null;
   paidByPersonName: string | null;
   extra: Record<string, unknown> | null;
@@ -62,6 +63,7 @@ const transactionInclude = {
   toAccount: { select: { id: true, name: true } },
   category: { select: { id: true, name: true } },
   subcategory: { select: { id: true, name: true } },
+  trip: { select: { id: true, name: true } },
   paidByPerson: { select: { id: true, name: true } },
   shares: {
     include: {
@@ -131,6 +133,7 @@ export function serializeTransaction(tx: TransactionWithRelations): TransactionD
     fromPlace: tx.fromPlace,
     toPlace: tx.toPlace,
     tripId: tx.tripId,
+    tripName: tx.trip?.name ?? null,
     paidByPersonId: tx.paidByPersonId,
     paidByPersonName: tx.paidByPerson?.name ?? null,
     extra:

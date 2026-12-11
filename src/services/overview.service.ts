@@ -88,6 +88,7 @@ export async function getOverviewSummary(month?: string): Promise<OverviewSummar
         toAccount: { select: { id: true, name: true } },
         category: { select: { id: true, name: true } },
         subcategory: { select: { id: true, name: true } },
+        trip: { select: { id: true, name: true } },
         paidByPerson: { select: { id: true, name: true } },
         shares: {
           include: {

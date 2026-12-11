@@ -89,7 +89,7 @@ Open `http://localhost:3000`. Unauthenticated requests redirect to `/login`.
 
 ---
 
-## API Endpoints (Phase 0, Phase 1 & Phase 2)
+## API Endpoints (Phase 0–4)
 
 - `GET /api/health` — Public service & PostgreSQL connectivity health check
 - `POST /api/auth/login` — Rate-limited owner unlock (`clientType: "web"` sets HTTP-only cookie; `clientType: "mobile"` returns bearer token)
@@ -103,6 +103,7 @@ Open `http://localhost:3000`. Unauthenticated requests redirect to `/login`.
 - `GET /api/settlements` / `POST /api/settlements` / `DELETE /api/settlements/[id]` — Settlements with automatic oldest-share FIFO allocation
 - `GET /api/settlements/people/[personId]` — Per-person share & settlement allocation breakdown
 - `GET /api/reconciliation` / `POST /api/reconciliation` — Opening balance reconciliation report, latest import batch summary, and pending import review items
+- `GET /api/merge/review` / `POST /api/merge/review/[id]` — Expenses workbook merge review queue and manual resolution (`MERGE_INTO_TRANSACTION`, `CREATE_NEW`, `DISMISS`)
 
 ---
 
@@ -121,3 +122,23 @@ npm run import:money-manager -- --file "C:\path\to\Money Manager_11-12-26.xlsx" 
 ```bash
 npm run import:money-manager -- --file "C:\path\to\Money Manager_11-12-26.xlsx" --config opening-balances.json
 ```
+
+---
+
+## Expenses Workbook Enrichment Merge (Phase 4)
+
+VAULT treats the Money Manager workbook as the primary ledger and enriches existing transactions with travel routes, trip events, food places/items, wallet counterparty context, and clear shared-expense splits from `.\data\Expenses.xlsx` without creating duplicate entries:
+
+1. Preview matches, ambiguous candidates, and unmatched rows with `--dry-run`:
+
+```bash
+npm run merge:expenses -- --dry-run --file=./data/Expenses.xlsx
+```
+
+2. Apply enrichment against PostgreSQL (re-running is idempotent via `extra.expensesMerge.sources` and `(sourceFile, sourceSheet, sourceRow)` uniqueness):
+
+```bash
+npm run merge:expenses -- --file=./data/Expenses.xlsx
+```
+
+3. Review any ambiguous or unmatched entries manually in Settings → **Workbook Merge Review** (`/settings/merge-review`).

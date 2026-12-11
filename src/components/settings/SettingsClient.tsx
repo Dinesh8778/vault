@@ -18,6 +18,7 @@ export interface SettingsClientProps {
   initialAccounts: AccountWithBalanceDTO[];
   initialCategories: CategoryDTO[];
   initialPeople: PersonDTO[];
+  pendingMergeReviewCount: number;
   currentMonth: string;
   ownerInitials: string;
 }
@@ -26,6 +27,7 @@ export function SettingsClient({
   initialAccounts,
   initialCategories,
   initialPeople,
+  pendingMergeReviewCount,
   currentMonth,
   ownerInitials,
 }: SettingsClientProps) {
@@ -460,6 +462,33 @@ export function SettingsClient({
                 ))}
               </div>
             )}
+          </section>
+
+          {/* Expenses Merge Review Queue Link */}
+          <section className="bg-surface border border-border rounded-lg p-xl flex flex-col gap-md">
+            <div className="flex items-center justify-between gap-md">
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  WORKBOOK MERGE REVIEW
+                </span>
+                <p className="font-body text-body-sm text-text-secondary">
+                  Inspect ambiguous or unmatched Expenses workbook rows and merge
+                  details into existing ledger entries without creating duplicates.
+                </p>
+              </div>
+              <Badge variant={pendingMergeReviewCount > 0 ? "warning" : "success"}>
+                {pendingMergeReviewCount} pending
+              </Badge>
+            </div>
+            <div>
+              <Link
+                href="/settings/merge-review"
+                className="inline-flex items-center gap-xs font-body text-body-sm text-primary hover:underline"
+              >
+                <span>Open merge review queue</span>
+                <MaterialIcon name="arrow_forward" size={16} />
+              </Link>
+            </div>
           </section>
         </div>
 

@@ -122,23 +122,29 @@ model ImportBatch {
 }
 
 model ImportReviewItem {
-  id                    String             @id @default(cuid())
-  importBatchId         String
-  sourceFile            String
-  sourceSheet           String
-  sourceRow             Int
-  reasonCode            String
-  reasonMessage         String
-  rawRow                Json               @db.JsonB
-  status                ImportReviewStatus @default(PENDING)
-  resolvedTransactionId String?
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
+  id                      String             @id @default(cuid())
+  importBatchId           String
+  reviewType              String             @default("IMPORT")
+  sourceFile              String
+  sourceSheet             String
+  sourceRow               Int
+  reasonCode              String
+  reasonMessage           String
+  rawRow                  Json               @db.JsonB
+  candidateTransactionIds Json?              @db.JsonB
+  suggestedEnrichment     Json?              @db.JsonB
+  status                  ImportReviewStatus @default(PENDING)
+  resolvedTransactionId   String?
+  resolutionAction        String?
+  resolutionNote          String?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
 
   importBatch ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
 
   @@unique([sourceFile, sourceSheet, sourceRow])
   @@index([status, createdAt(sort: Desc)])
+  @@index([reviewType, status, createdAt(sort: Desc)])
   @@index([importBatchId])
 }
 

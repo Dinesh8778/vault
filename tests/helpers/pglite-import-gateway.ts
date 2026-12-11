@@ -21,6 +21,7 @@ export async function createIsolatedPgLiteDatabase(): Promise<PGlite> {
     "0002_phase1_ledger",
     "0003_phase2_import",
     "0004_phase3_shared_settlements",
+    "0005_phase4_expenses_merge",
   ];
 
   for (const folder of migrationFolders) {

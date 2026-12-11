@@ -14,7 +14,8 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "import:money-manager": "tsx scripts/import-money-manager.ts"
+    "import:money-manager": "tsx scripts/import-money-manager.ts",
+    "merge:expenses": "tsx scripts/merge-expenses.ts"
   },
   "dependencies": {
     "@neon/config": "^1.14.20",
