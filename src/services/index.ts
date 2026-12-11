@@ -8,3 +8,6 @@ export * from "./transactions.service";
 export * from "./overview.service";
 export * from "./reconciliation.service";
 export * from "./import";
+export * from "./shared";
+export * from "./people.service";
+export * from "./settlements.service";

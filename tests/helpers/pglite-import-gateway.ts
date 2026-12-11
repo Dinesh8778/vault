@@ -16,7 +16,12 @@ import { normalizeConfigAccountLookup } from "@/services/reconciliation.service"
 export async function createIsolatedPgLiteDatabase(): Promise<PGlite> {
   const db = new PGlite();
   const migrationsDir = path.resolve(process.cwd(), "prisma/migrations");
-  const migrationFolders = ["0001_init", "0002_phase1_ledger", "0003_phase2_import"];
+  const migrationFolders = [
+    "0001_init",
+    "0002_phase1_ledger",
+    "0003_phase2_import",
+    "0004_phase3_shared_settlements",
+  ];
 
   for (const folder of migrationFolders) {
     const sqlPath = path.join(migrationsDir, folder, "migration.sql");

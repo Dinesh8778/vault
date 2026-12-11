@@ -1,4 +1,5 @@
 import { Prisma, type TransactionType } from "@prisma/client";
+import type { VaultSettlementStatus } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import { paiseToSafeNumber } from "@/lib/money";
 import type {
@@ -12,16 +13,34 @@ import {
   validateTransactionCategoryAssignment,
 } from "./balance";
 import { ServiceError } from "./errors";
+import { buildValidatedSharedShares, computeSettlementStatus } from "./shared";
+
+export interface TransactionShareDTO {
+  id: string;
+  personId: string;
+  personName: string;
+  amountPaise: number;
+  settledPaise: number;
+  remainingPaise: number;
+  status: VaultSettlementStatus;
+}
 
 export interface TransactionDTO {
   id: string;
   type: TransactionType;
   occurredAt: string;
-  accountId: string;
-  accountName: string;
+  accountId: string | null;
+  accountName: string | null;
   toAccountId: string | null;
   toAccountName: string | null;
   amountPaise: number;
+  mySharePaise: number | null;
+  othersSharePaise: number;
+  isShared: boolean;
+  settlementStatus: VaultSettlementStatus | null;
+  settledTotalPaise: number;
+  remainingTotalPaise: number;
+  shares: TransactionShareDTO[];
   categoryId: string | null;
   categoryName: string | null;
   subcategoryId: string | null;
@@ -32,6 +51,7 @@ export interface TransactionDTO {
   toPlace: string | null;
   tripId: string | null;
   paidByPersonId: string | null;
+  paidByPersonName: string | null;
   extra: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
@@ -42,6 +62,14 @@ const transactionInclude = {
   toAccount: { select: { id: true, name: true } },
   category: { select: { id: true, name: true } },
   subcategory: { select: { id: true, name: true } },
+  paidByPerson: { select: { id: true, name: true } },
+  shares: {
+    include: {
+      person: { select: { id: true, name: true } },
+      allocations: { select: { amountPaise: true } },
+    },
+    orderBy: [{ createdAt: "asc" }],
+  },
 } satisfies Prisma.TransactionInclude;
 
 type TransactionWithRelations = Prisma.TransactionGetPayload<{
@@ -49,15 +77,51 @@ type TransactionWithRelations = Prisma.TransactionGetPayload<{
 }>;
 
 export function serializeTransaction(tx: TransactionWithRelations): TransactionDTO {
+  const shares: TransactionShareDTO[] = tx.shares.map((s) => {
+    const settled = s.allocations.reduce((sum, a) => sum + a.amountPaise, 0n);
+    const remaining = s.amountPaise > settled ? s.amountPaise - settled : 0n;
+    return {
+      id: s.id,
+      personId: s.personId,
+      personName: s.person.name,
+      amountPaise: paiseToSafeNumber(s.amountPaise),
+      settledPaise: paiseToSafeNumber(settled),
+      remainingPaise: paiseToSafeNumber(remaining),
+      status: computeSettlementStatus(s.amountPaise, settled),
+    };
+  });
+
+  const totalShareAmount = tx.shares.reduce((sum, s) => sum + s.amountPaise, 0n);
+  const totalShareSettled = tx.shares.reduce(
+    (sum, s) => sum + s.allocations.reduce((aSum, a) => aSum + a.amountPaise, 0n),
+    0n
+  );
+  const totalShareRemaining =
+    totalShareAmount > totalShareSettled ? totalShareAmount - totalShareSettled : 0n;
+
+  const othersSharePaise =
+    tx.paidByPersonId === null ? totalShareAmount : 0n;
+
   return {
     id: tx.id,
     type: tx.type,
     occurredAt: tx.occurredAt.toISOString(),
     accountId: tx.accountId,
-    accountName: tx.account.name,
+    accountName: tx.account?.name ?? null,
     toAccountId: tx.toAccountId,
     toAccountName: tx.toAccount?.name ?? null,
     amountPaise: paiseToSafeNumber(tx.amountPaise),
+    mySharePaise:
+      tx.mySharePaise !== null ? paiseToSafeNumber(tx.mySharePaise) : null,
+    othersSharePaise: paiseToSafeNumber(othersSharePaise),
+    isShared: tx.isShared,
+    settlementStatus:
+      tx.isShared && tx.shares.length > 0
+        ? computeSettlementStatus(totalShareAmount, totalShareSettled)
+        : null,
+    settledTotalPaise: paiseToSafeNumber(totalShareSettled),
+    remainingTotalPaise: paiseToSafeNumber(totalShareRemaining),
+    shares,
     categoryId: tx.categoryId,
     categoryName: tx.category?.name ?? null,
     subcategoryId: tx.subcategoryId,
@@ -68,6 +132,7 @@ export function serializeTransaction(tx: TransactionWithRelations): TransactionD
     toPlace: tx.toPlace,
     tripId: tx.tripId,
     paidByPersonId: tx.paidByPersonId,
+    paidByPersonName: tx.paidByPerson?.name ?? null,
     extra:
       tx.extra && typeof tx.extra === "object" && !Array.isArray(tx.extra)
         ? (tx.extra as Record<string, unknown>)
@@ -93,19 +158,13 @@ function buildWhereClause(filters: {
 
   if (filters.accountId) {
     andConditions.push({
-      OR: [
-        { accountId: filters.accountId },
-        { toAccountId: filters.accountId },
-      ],
+      OR: [{ accountId: filters.accountId }, { toAccountId: filters.accountId }],
     });
   }
 
   if (filters.categoryId) {
     andConditions.push({
-      OR: [
-        { categoryId: filters.categoryId },
-        { subcategoryId: filters.categoryId },
-      ],
+      OR: [{ categoryId: filters.categoryId }, { subcategoryId: filters.categoryId }],
     });
   }
 
@@ -143,8 +202,11 @@ export async function listTransactions(query: TransactionListQuery): Promise<{
         id: true,
         type: true,
         amountPaise: true,
+        mySharePaise: true,
+        isShared: true,
         accountId: true,
         toAccountId: true,
+        paidByPersonId: true,
         occurredAt: true,
         isDeleted: true,
       },
@@ -185,26 +247,58 @@ export async function getTransactionById(id: string): Promise<TransactionDTO> {
 
 async function validateTransactionReferences(params: {
   type: TransactionType;
-  accountId: string;
+  accountId: string | null;
   toAccountId: string | null;
   categoryId: string | null;
   subcategoryId: string | null;
   tripId: string | null;
   paidByPersonId: string | null;
+  sharePersonIds: ReadonlyArray<string>;
 }): Promise<void> {
-  const sourceAccount = await prisma.account.findUnique({
-    where: { id: params.accountId },
-    select: { id: true, name: true, isActive: true },
-  });
-  if (!sourceAccount) {
-    throw new ServiceError(400, "ACCOUNT_NOT_FOUND", "Selected account does not exist.");
-  }
-  if (!sourceAccount.isActive) {
-    throw new ServiceError(
-      400,
-      "ACCOUNT_INACTIVE",
-      `Account "${sourceAccount.name}" is archived.`
-    );
+  if (params.paidByPersonId) {
+    if (params.type !== "EXPENSE") {
+      throw new ServiceError(
+        400,
+        "PAYER_ONLY_ON_EXPENSE",
+        "External payers are only allowed on expense transactions."
+      );
+    }
+    if (params.accountId !== null) {
+      throw new ServiceError(
+        400,
+        "ACCOUNT_MUST_BE_NULL",
+        "Account must be empty when another person paid."
+      );
+    }
+    const payer = await prisma.person.findUnique({
+      where: { id: params.paidByPersonId },
+      select: { id: true },
+    });
+    if (!payer) {
+      throw new ServiceError(400, "PERSON_NOT_FOUND", "Selected payer does not exist.");
+    }
+  } else {
+    if (!params.accountId) {
+      throw new ServiceError(
+        400,
+        "ACCOUNT_REQUIRED",
+        "Account is required when you pay or receive."
+      );
+    }
+    const sourceAccount = await prisma.account.findUnique({
+      where: { id: params.accountId },
+      select: { id: true, name: true, isActive: true },
+    });
+    if (!sourceAccount) {
+      throw new ServiceError(400, "ACCOUNT_NOT_FOUND", "Selected account does not exist.");
+    }
+    if (!sourceAccount.isActive) {
+      throw new ServiceError(
+        400,
+        "ACCOUNT_INACTIVE",
+        `Account "${sourceAccount.name}" is archived.`
+      );
+    }
   }
 
   if (params.type === "TRANSFER") {
@@ -290,13 +384,18 @@ async function validateTransactionReferences(params: {
     }
   }
 
-  if (params.paidByPersonId) {
-    const person = await prisma.person.findUnique({
-      where: { id: params.paidByPersonId },
+  if (params.sharePersonIds.length > 0) {
+    const uniqueIds = Array.from(new Set(params.sharePersonIds));
+    const foundPeople = await prisma.person.findMany({
+      where: { id: { in: uniqueIds } },
       select: { id: true },
     });
-    if (!person) {
-      throw new ServiceError(400, "PERSON_NOT_FOUND", "Selected payer does not exist.");
+    if (foundPeople.length !== uniqueIds.length) {
+      throw new ServiceError(
+        400,
+        "SHARE_PERSON_NOT_FOUND",
+        "One or more selected participants do not exist."
+      );
     }
   }
 }
@@ -304,6 +403,24 @@ async function validateTransactionReferences(params: {
 export async function createTransaction(
   input: CreateTransactionInput
 ): Promise<TransactionDTO> {
+  const isShared = input.type === "EXPENSE" && (input.isShared || Boolean(input.paidByPersonId));
+
+  let mySharePaise: bigint | null = null;
+  let shareRows: Array<{ personId: string; amountPaise: bigint }> = [];
+
+  if (isShared) {
+    const built = buildValidatedSharedShares({
+      totalAmountPaise: input.amountPaise,
+      paidByPersonId: input.paidByPersonId,
+      splitMode: input.splitMode,
+      mySharePaise: input.mySharePaise,
+      participantIds: input.participantIds,
+      customShares: input.shares,
+    });
+    mySharePaise = built.mySharePaise;
+    shareRows = built.shares;
+  }
+
   await validateTransactionReferences({
     type: input.type,
     accountId: input.accountId,
@@ -312,29 +429,44 @@ export async function createTransaction(
     subcategoryId: input.subcategoryId,
     tripId: input.tripId,
     paidByPersonId: input.paidByPersonId,
+    sharePersonIds: shareRows.map((s) => s.personId),
   });
 
-  const created = await prisma.transaction.create({
-    data: {
-      type: input.type,
-      occurredAt: input.occurredAt,
-      accountId: input.accountId,
-      toAccountId: input.toAccountId,
-      amountPaise: input.amountPaise,
-      categoryId: input.categoryId,
-      subcategoryId: input.subcategoryId,
-      note: input.note,
-      place: input.place,
-      fromPlace: input.fromPlace,
-      toPlace: input.toPlace,
-      tripId: input.tripId,
-      paidByPersonId: input.paidByPersonId,
-      extra:
-        input.extra !== null && input.extra !== undefined
-          ? (input.extra as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
-    },
-    include: transactionInclude,
+  const created = await prisma.$transaction(async (tx) => {
+    const record = await tx.transaction.create({
+      data: {
+        type: input.type,
+        occurredAt: input.occurredAt,
+        accountId: input.accountId,
+        toAccountId: input.toAccountId,
+        amountPaise: input.amountPaise,
+        mySharePaise,
+        isShared,
+        categoryId: input.categoryId,
+        subcategoryId: input.subcategoryId,
+        note: input.note,
+        place: input.place,
+        fromPlace: input.fromPlace,
+        toPlace: input.toPlace,
+        tripId: input.tripId,
+        paidByPersonId: input.paidByPersonId,
+        extra:
+          input.extra !== null && input.extra !== undefined
+            ? (input.extra as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
+        shares:
+          shareRows.length > 0
+            ? {
+                create: shareRows.map((s) => ({
+                  personId: s.personId,
+                  amountPaise: s.amountPaise,
+                })),
+              }
+            : undefined,
+      },
+      include: transactionInclude,
+    });
+    return record;
   });
 
   return serializeTransaction(created);
@@ -346,13 +478,29 @@ export async function updateTransaction(
 ): Promise<TransactionDTO> {
   const existing = await prisma.transaction.findFirst({
     where: { id, isDeleted: false },
+    include: {
+      shares: {
+        include: { allocations: { select: { amountPaise: true } } },
+      },
+    },
   });
   if (!existing) {
     throw new ServiceError(404, "TRANSACTION_NOT_FOUND", "Transaction not found.");
   }
 
   const nextType = input.type ?? existing.type;
-  const nextAccountId = input.accountId ?? existing.accountId;
+  const nextPaidByPersonId =
+    input.paidByPersonId !== undefined
+      ? input.paidByPersonId
+      : nextType === "EXPENSE"
+      ? existing.paidByPersonId
+      : null;
+  const nextAccountId =
+    nextPaidByPersonId !== null
+      ? null
+      : input.accountId !== undefined
+      ? input.accountId
+      : existing.accountId;
   const nextToAccountId =
     input.toAccountId !== undefined
       ? input.toAccountId
@@ -374,8 +522,63 @@ export async function updateTransaction(
   const nextAmountPaise =
     input.amountPaise ?? input.amountRupees ?? existing.amountPaise;
   const nextTripId = input.tripId !== undefined ? input.tripId : existing.tripId;
-  const nextPaidByPersonId =
-    input.paidByPersonId !== undefined ? input.paidByPersonId : existing.paidByPersonId;
+  const nextIsShared =
+    nextType === "EXPENSE" &&
+    (input.isShared !== undefined
+      ? input.isShared || Boolean(nextPaidByPersonId)
+      : existing.isShared || Boolean(nextPaidByPersonId));
+
+  const modifyingSplit =
+    input.isShared !== undefined ||
+    input.splitMode !== undefined ||
+    input.mySharePaise !== undefined ||
+    input.myShareRupees !== undefined ||
+    input.participantIds !== undefined ||
+    input.shares !== undefined ||
+    input.paidByPersonId !== undefined ||
+    (existing.isShared &&
+      (nextAmountPaise !== existing.amountPaise || nextType !== existing.type));
+
+  const hasExistingAllocations = existing.shares.some(
+    (s) => s.allocations.length > 0
+  );
+
+  if (modifyingSplit && hasExistingAllocations) {
+    throw new ServiceError(
+      409,
+      "SETTLED_SHARES_LOCKED",
+      "Cannot modify split amounts on a transaction that already has settlement allocations."
+    );
+  }
+
+  let nextMySharePaise: bigint | null = existing.mySharePaise;
+  let nextShareRows: Array<{ personId: string; amountPaise: bigint }> | null = null;
+
+  if (!nextIsShared) {
+    nextMySharePaise = null;
+    nextShareRows = [];
+  } else if (modifyingSplit) {
+    const splitMode =
+      input.splitMode ??
+      (input.shares && input.shares.length > 0 ? "CUSTOM" : "EQUAL");
+    const built = buildValidatedSharedShares({
+      totalAmountPaise: nextAmountPaise,
+      paidByPersonId: nextPaidByPersonId,
+      splitMode,
+      mySharePaise:
+        input.mySharePaise ?? input.myShareRupees ?? existing.mySharePaise,
+      participantIds:
+        input.participantIds ?? existing.shares.map((s) => s.personId),
+      customShares:
+        input.shares ??
+        existing.shares.map((s) => ({
+          personId: s.personId,
+          amountPaise: s.amountPaise,
+        })),
+    });
+    nextMySharePaise = built.mySharePaise;
+    nextShareRows = built.shares;
+  }
 
   await validateTransactionReferences({
     type: nextType,
@@ -385,6 +588,7 @@ export async function updateTransaction(
     subcategoryId: nextSubcategoryId,
     tripId: nextTripId,
     paidByPersonId: nextPaidByPersonId,
+    sharePersonIds: (nextShareRows ?? existing.shares).map((s) => s.personId),
   });
 
   const nextExtra =
@@ -396,25 +600,42 @@ export async function updateTransaction(
       ? Prisma.JsonNull
       : (input.extra as Prisma.InputJsonValue);
 
-  const updated = await prisma.transaction.update({
-    where: { id },
-    data: {
-      type: nextType,
-      occurredAt: input.occurredAt ?? existing.occurredAt,
-      accountId: nextAccountId,
-      toAccountId: nextToAccountId,
-      amountPaise: nextAmountPaise,
-      categoryId: nextCategoryId,
-      subcategoryId: nextSubcategoryId,
-      note: input.note !== undefined ? input.note : existing.note,
-      place: input.place !== undefined ? input.place : existing.place,
-      fromPlace: input.fromPlace !== undefined ? input.fromPlace : existing.fromPlace,
-      toPlace: input.toPlace !== undefined ? input.toPlace : existing.toPlace,
-      tripId: nextTripId,
-      paidByPersonId: nextPaidByPersonId,
-      extra: nextExtra,
-    },
-    include: transactionInclude,
+  const updated = await prisma.$transaction(async (tx) => {
+    if (nextShareRows !== null) {
+      await tx.transactionShare.deleteMany({ where: { transactionId: id } });
+      if (nextShareRows.length > 0) {
+        await tx.transactionShare.createMany({
+          data: nextShareRows.map((s) => ({
+            transactionId: id,
+            personId: s.personId,
+            amountPaise: s.amountPaise,
+          })),
+        });
+      }
+    }
+
+    return tx.transaction.update({
+      where: { id },
+      data: {
+        type: nextType,
+        occurredAt: input.occurredAt ?? existing.occurredAt,
+        accountId: nextAccountId,
+        toAccountId: nextToAccountId,
+        amountPaise: nextAmountPaise,
+        mySharePaise: nextMySharePaise,
+        isShared: nextIsShared,
+        categoryId: nextCategoryId,
+        subcategoryId: nextSubcategoryId,
+        note: input.note !== undefined ? input.note : existing.note,
+        place: input.place !== undefined ? input.place : existing.place,
+        fromPlace: input.fromPlace !== undefined ? input.fromPlace : existing.fromPlace,
+        toPlace: input.toPlace !== undefined ? input.toPlace : existing.toPlace,
+        tripId: nextTripId,
+        paidByPersonId: nextPaidByPersonId,
+        extra: nextExtra,
+      },
+      include: transactionInclude,
+    });
   });
 
   return serializeTransaction(updated);
@@ -427,11 +648,22 @@ export async function softDeleteTransaction(id: string): Promise<{
 }> {
   const existing = await prisma.transaction.findFirst({
     where: { id, isDeleted: false },
-    select: { id: true },
+    include: {
+      shares: { include: { allocations: { select: { id: true } } } },
+    },
   });
 
   if (!existing) {
     throw new ServiceError(404, "TRANSACTION_NOT_FOUND", "Transaction not found.");
+  }
+
+  const hasAllocations = existing.shares.some((s) => s.allocations.length > 0);
+  if (hasAllocations) {
+    throw new ServiceError(
+      409,
+      "SETTLED_SHARES_LOCKED",
+      "Remove linked settlements before deleting a settled shared transaction."
+    );
   }
 
   const deletedAt = new Date();

@@ -98,7 +98,10 @@ Open `http://localhost:3000`. Unauthenticated requests redirect to `/login`.
 - `GET /api/overview?month=YYYY-MM` — Overview summary, monthly cashflow totals, daily spend series, active accounts, and recent entries
 - `GET /api/accounts` / `POST /api/accounts` / `PATCH /api/accounts/[id]` — Accounts with integer-paise balance calculations (`SBI`, `Cash`, `PhonePe Wallet`, `Airtel Account`, etc.)
 - `GET /api/categories` / `POST /api/categories` / `PATCH /api/categories/[id]` — Hierarchical categories and subcategories
-- `GET /api/transactions?month=YYYY-MM&accountId=...&categoryId=...` / `POST /api/transactions` / `GET|PATCH|DELETE /api/transactions/[id]` — Expenses, income, single-row transfers, and soft deletion
+- `GET /api/transactions?month=YYYY-MM&accountId=...&categoryId=...` / `POST /api/transactions` / `GET|PATCH|DELETE /api/transactions/[id]` — Expenses (including shared splits & external payers), income, single-row transfers, and soft deletion
+- `GET /api/people` / `POST /api/people` / `PATCH /api/people/[id]` — People management for shared expenses and settlements
+- `GET /api/settlements` / `POST /api/settlements` / `DELETE /api/settlements/[id]` — Settlements with automatic oldest-share FIFO allocation
+- `GET /api/settlements/people/[personId]` — Per-person share & settlement allocation breakdown
 - `GET /api/reconciliation` / `POST /api/reconciliation` — Opening balance reconciliation report, latest import batch summary, and pending import review items
 
 ---

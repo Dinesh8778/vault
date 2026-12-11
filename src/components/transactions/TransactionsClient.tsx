@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { VaultShell } from "@/components/layout/VaultShell";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
@@ -15,6 +16,7 @@ import {
 import { formatInrFromPaise } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
+import type { PersonDTO } from "@/services/people.service";
 import type { TransactionDTO } from "@/services/transactions.service";
 
 export interface TransactionsClientProps {
@@ -30,6 +32,7 @@ export interface TransactionsClientProps {
   initialNextCursor: string | null;
   initialAccounts: AccountWithBalanceDTO[];
   initialCategories: CategoryDTO[];
+  initialPeople: PersonDTO[];
   ownerInitials: string;
 }
 
@@ -40,6 +43,7 @@ export function TransactionsClient({
   initialNextCursor,
   initialAccounts,
   initialCategories,
+  initialPeople,
   ownerInitials,
 }: TransactionsClientProps) {
   const [month, setMonth] = useState(initialMonth);
@@ -51,6 +55,7 @@ export function TransactionsClient({
   const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
   const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
   const [categories, setCategories] = useState<CategoryDTO[]>(initialCategories);
+  const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
   const [loading, setLoading] = useState(false);
 
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -68,10 +73,11 @@ export function TransactionsClient({
       if (nextFilters.categoryId) params.set("categoryId", nextFilters.categoryId);
       if (cursor) params.set("cursor", cursor);
 
-      const [txRes, accRes, catRes] = await Promise.all([
+      const [txRes, accRes, catRes, pplRes] = await Promise.all([
         fetch(`/api/transactions?${params.toString()}`),
         cursor ? Promise.resolve(null) : fetch("/api/accounts"),
         cursor ? Promise.resolve(null) : fetch("/api/categories"),
+        cursor ? Promise.resolve(null) : fetch("/api/people"),
       ]);
 
       if (txRes.ok) {
@@ -98,12 +104,19 @@ export function TransactionsClient({
         const catJson = (await catRes.json()) as { categories?: CategoryDTO[] };
         if (catJson.categories) setCategories(catJson.categories);
       }
+
+      if (pplRes?.ok) {
+        const pplJson = (await pplRes.json()) as { people?: PersonDTO[] };
+        if (pplJson.people) setPeople(pplJson.people);
+      }
     } finally {
       setLoading(false);
     }
   }
 
-  function applyFilters(next: Partial<{ month: string; accountId: string; categoryId: string }>) {
+  function applyFilters(
+    next: Partial<{ month: string; accountId: string; categoryId: string }>
+  ) {
     const updated = {
       month: next.month ?? month,
       accountId: next.accountId ?? accountId,
@@ -213,7 +226,11 @@ export function TransactionsClient({
           </div>
 
           <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
-            {loading ? "Refreshing…" : `Net: ${formatInrFromPaise(totals.netCashflowPaise, { showPositiveSign: true })}`}
+            {loading
+              ? "Refreshing…"
+              : `Net: ${formatInrFromPaise(totals.netCashflowPaise, {
+                  showPositiveSign: true,
+                })}`}
           </span>
         </div>
 
@@ -278,16 +295,16 @@ export function TransactionsClient({
                       Category
                     </th>
                     <th className="py-md px-md text-label-xs uppercase text-text-secondary font-label">
-                      Subcategory
-                    </th>
-                    <th className="py-md px-md text-label-xs uppercase text-text-secondary font-label">
-                      Account
+                      Account / Payer
                     </th>
                     <th className="py-md px-md text-label-xs uppercase text-text-secondary font-label text-right">
                       Amount
                     </th>
                     <th className="py-md px-md text-label-xs uppercase text-text-secondary font-label">
-                      Type
+                      Status
+                    </th>
+                    <th className="py-md px-md text-label-xs uppercase text-text-secondary font-label text-right">
+                      Actions
                     </th>
                   </tr>
                 </thead>
@@ -296,12 +313,15 @@ export function TransactionsClient({
                     const primaryText =
                       tx.note ??
                       (tx.type === "TRANSFER"
-                        ? `${tx.accountName} → ${tx.toAccountName ?? ""}`
+                        ? `${tx.accountName ?? ""} → ${tx.toAccountName ?? ""}`
                         : tx.subcategoryName ?? tx.categoryName ?? "Entry");
                     const subText = [
                       tx.place,
                       tx.fromPlace && tx.toPlace
                         ? `${tx.fromPlace} → ${tx.toPlace}`
+                        : null,
+                      tx.isShared && tx.mySharePaise !== null
+                        ? `My share: ${formatInrFromPaise(tx.mySharePaise)}`
                         : null,
                     ]
                       .filter(Boolean)
@@ -310,14 +330,16 @@ export function TransactionsClient({
                     return (
                       <tr
                         key={tx.id}
-                        onClick={() => openEdit(tx)}
-                        className="hover:bg-surface-hover transition-colors duration-state-change cursor-pointer"
+                        className="hover:bg-surface-hover transition-colors duration-state-change"
                       >
                         <td className="py-md px-md font-mono text-mono-sm text-text-secondary tabular-nums whitespace-nowrap">
                           {formatDayShort(tx.occurredAt)}
                         </td>
                         <td className="py-md px-md">
-                          <div className="flex flex-col">
+                          <Link
+                            href={`/transactions/${tx.id}`}
+                            className="flex flex-col hover:text-primary"
+                          >
                             <span className="text-on-surface font-medium">
                               {primaryText}
                             </span>
@@ -326,24 +348,23 @@ export function TransactionsClient({
                                 {subText}
                               </span>
                             ) : null}
-                          </div>
+                          </Link>
                         </td>
                         <td className="py-md px-md text-text-secondary">
                           {tx.type === "TRANSFER" ? (
                             <span className="text-info">Transfer</span>
                           ) : (
-                            tx.categoryName ?? "—"
+                            [tx.categoryName, tx.subcategoryName]
+                              .filter(Boolean)
+                              .join(" · ") || "—"
                           )}
-                        </td>
-                        <td className="py-md px-md text-text-secondary">
-                          {tx.type === "TRANSFER"
-                            ? "Internal"
-                            : tx.subcategoryName ?? "—"}
                         </td>
                         <td className="py-md px-md text-text-secondary whitespace-nowrap">
                           {tx.type === "TRANSFER"
-                            ? `${tx.accountName} → ${tx.toAccountName ?? ""}`
-                            : tx.accountName}
+                            ? `${tx.accountName ?? ""} → ${tx.toAccountName ?? ""}`
+                            : tx.paidByPersonName
+                            ? `Paid by ${tx.paidByPersonName}`
+                            : tx.accountName ?? "—"}
                         </td>
                         <td
                           className={`py-md px-md font-mono text-mono-sm text-right tabular-nums whitespace-nowrap ${
@@ -360,14 +381,43 @@ export function TransactionsClient({
                             ? formatInrFromPaise(tx.amountPaise)
                             : `-${formatInrFromPaise(tx.amountPaise)}`}
                         </td>
-                        <td className="py-md px-md">
+                        <td className="py-md px-md whitespace-nowrap">
                           {tx.type === "TRANSFER" ? (
                             <Badge variant="info">Excluded</Badge>
+                          ) : tx.isShared ? (
+                            tx.settlementStatus === "SETTLED" ? (
+                              <Badge variant="success">Settled</Badge>
+                            ) : tx.paidByPersonName ? (
+                              <Badge variant="warning">
+                                Owe {formatInrFromPaise(tx.remainingTotalPaise)}
+                              </Badge>
+                            ) : (
+                              <Badge variant="warning">
+                                {formatInrFromPaise(tx.remainingTotalPaise)} due
+                              </Badge>
+                            )
                           ) : tx.type === "INCOME" ? (
                             <Badge variant="success">Income</Badge>
                           ) : (
-                            <Badge variant="neutral">Expense</Badge>
+                            <Badge variant="neutral">Personal</Badge>
                           )}
+                        </td>
+                        <td className="py-md px-md text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-sm">
+                            <Link
+                              href={`/transactions/${tx.id}`}
+                              className="font-label text-label-md text-primary hover:underline"
+                            >
+                              Detail
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => openEdit(tx)}
+                              className="font-label text-label-md text-text-secondary hover:text-on-surface"
+                            >
+                              Edit
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -394,17 +444,18 @@ export function TransactionsClient({
 
                 <div className="bg-surface border border-border rounded-lg divide-y divide-border">
                   {group.items.map((tx) => (
-                    <button
+                    <Link
                       key={tx.id}
-                      type="button"
-                      onClick={() => openEdit(tx)}
+                      href={`/transactions/${tx.id}`}
                       className="w-full text-left p-md flex items-center justify-between gap-md active:bg-surface-hover min-h-[64px]"
                     >
                       <div className="flex items-center gap-md min-w-0">
                         <span className="w-10 h-10 shrink-0 rounded bg-surface-raised border border-border flex items-center justify-center">
                           <MaterialIcon
                             name={
-                              tx.type === "TRANSFER"
+                              tx.isShared
+                                ? "group"
+                                : tx.type === "TRANSFER"
                                 ? "swap_horiz"
                                 : tx.type === "INCOME"
                                 ? "south_west"
@@ -412,7 +463,9 @@ export function TransactionsClient({
                             }
                             size={20}
                             className={
-                              tx.type === "TRANSFER"
+                              tx.isShared
+                                ? "text-warning"
+                                : tx.type === "TRANSFER"
                                 ? "text-info"
                                 : tx.type === "INCOME"
                                 ? "text-primary"
@@ -424,14 +477,26 @@ export function TransactionsClient({
                           <span className="font-body text-body-md text-on-surface font-medium truncate">
                             {tx.note ??
                               (tx.type === "TRANSFER"
-                                ? `${tx.accountName} → ${tx.toAccountName ?? ""}`
+                                ? `${tx.accountName ?? ""} → ${tx.toAccountName ?? ""}`
                                 : tx.subcategoryName ?? tx.categoryName ?? "Entry")}
                           </span>
                           <span className="font-body text-body-sm text-text-secondary truncate">
                             {tx.type === "TRANSFER"
                               ? "Transfer · Excluded"
+                              : tx.isShared
+                              ? `${
+                                  tx.paidByPersonName
+                                    ? `Paid by ${tx.paidByPersonName}`
+                                    : tx.accountName ?? ""
+                                } · ${
+                                  tx.settlementStatus === "SETTLED"
+                                    ? "Settled"
+                                    : tx.paidByPersonName
+                                    ? `Owe ${formatInrFromPaise(tx.remainingTotalPaise)}`
+                                    : `${formatInrFromPaise(tx.remainingTotalPaise)} due`
+                                }`
                               : `${tx.subcategoryName ?? tx.categoryName ?? ""} · ${
-                                  tx.accountName
+                                  tx.accountName ?? ""
                                 }`}
                           </span>
                         </div>
@@ -451,7 +516,7 @@ export function TransactionsClient({
                           ? formatInrFromPaise(tx.amountPaise)
                           : `-${formatInrFromPaise(tx.amountPaise)}`}
                       </span>
-                    </button>
+                    </Link>
                   ))}
                 </div>
               </section>
@@ -479,6 +544,7 @@ export function TransactionsClient({
         onClose={() => setSheetOpen(false)}
         accounts={accounts}
         categories={categories}
+        people={people}
         initialTransaction={editingTx}
         onSaved={() => void fetchLedger({ month, accountId, categoryId })}
       />
@@ -505,18 +571,23 @@ function groupTransactionsByDate(items: ReadonlyArray<TransactionDTO>) {
     const formatted = formatDateFull(tx.occurredAt).toUpperCase();
     const label = dateKey === todayKey ? `TODAY · ${formatted}` : formatted;
 
+    const personalAmt =
+      tx.type === "EXPENSE"
+        ? tx.isShared && tx.mySharePaise !== null
+          ? tx.mySharePaise
+          : tx.amountPaise
+        : 0;
+
     if (!existing) {
       groups.set(dateKey, {
         dateKey,
         label,
-        expenseTotalPaise: tx.type === "EXPENSE" ? tx.amountPaise : 0,
+        expenseTotalPaise: personalAmt,
         items: [tx],
       });
     } else {
       existing.items.push(tx);
-      if (tx.type === "EXPENSE") {
-        existing.expenseTotalPaise += tx.amountPaise;
-      }
+      existing.expenseTotalPaise += personalAmt;
     }
   }
 

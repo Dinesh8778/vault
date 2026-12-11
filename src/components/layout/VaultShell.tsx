@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
+import type { PersonDTO } from "@/services/people.service";
 import { DesktopSidebar } from "./DesktopSidebar";
 import { DesktopTopBar } from "./DesktopTopBar";
 import { MobileBottomNav } from "./MobileBottomNav";
@@ -19,6 +20,7 @@ export interface VaultShellProps {
   onMonthChange?: (nextMonth: string) => void;
   accounts?: ReadonlyArray<AccountWithBalanceDTO>;
   categories?: ReadonlyArray<CategoryDTO>;
+  people?: ReadonlyArray<PersonDTO>;
   onTransactionSaved?: () => void;
   onQuickAddOverride?: () => void;
   children: ReactNode;
@@ -33,6 +35,7 @@ export function VaultShell({
   onMonthChange,
   accounts: providedAccounts,
   categories: providedCategories,
+  people: providedPeople,
   onTransactionSaved,
   onQuickAddOverride,
   children,
@@ -42,6 +45,7 @@ export function VaultShell({
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [fetchedAccounts, setFetchedAccounts] = useState<AccountWithBalanceDTO[]>([]);
   const [fetchedCategories, setFetchedCategories] = useState<CategoryDTO[]>([]);
+  const [fetchedPeople, setFetchedPeople] = useState<PersonDTO[]>([]);
 
   async function handleLockVault() {
     if (locking) return;
@@ -61,11 +65,12 @@ export function VaultShell({
       return;
     }
 
-    if (!providedAccounts || !providedCategories) {
+    if (!providedAccounts || !providedCategories || !providedPeople) {
       try {
-        const [accRes, catRes] = await Promise.all([
+        const [accRes, catRes, pplRes] = await Promise.all([
           fetch("/api/accounts"),
           fetch("/api/categories"),
+          fetch("/api/people"),
         ]);
         if (accRes.ok) {
           const accJson = (await accRes.json()) as { accounts?: AccountWithBalanceDTO[] };
@@ -74,6 +79,10 @@ export function VaultShell({
         if (catRes.ok) {
           const catJson = (await catRes.json()) as { categories?: CategoryDTO[] };
           setFetchedCategories(catJson.categories ?? []);
+        }
+        if (pplRes.ok) {
+          const pplJson = (await pplRes.json()) as { people?: PersonDTO[] };
+          setFetchedPeople(pplJson.people ?? []);
         }
       } catch {
         // Sheet opens with available data
@@ -85,6 +94,7 @@ export function VaultShell({
 
   const effectiveAccounts = providedAccounts ?? fetchedAccounts;
   const effectiveCategories = providedCategories ?? fetchedCategories;
+  const effectivePeople = providedPeople ?? fetchedPeople;
 
   return (
     <div className="min-h-screen flex bg-background text-on-background">
@@ -132,6 +142,7 @@ export function VaultShell({
           onClose={() => setQuickAddOpen(false)}
           accounts={effectiveAccounts}
           categories={effectiveCategories}
+          people={effectivePeople}
           onSaved={() => {
             if (onTransactionSaved) {
               onTransactionSaved();

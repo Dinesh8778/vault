@@ -11,21 +11,25 @@ import { formatDayShort, formatMonthLong, formatMonthShort } from "@/lib/date";
 import { formatInrFromPaise } from "@/lib/money";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { OverviewSummaryDTO } from "@/services/overview.service";
+import type { PersonDTO } from "@/services/people.service";
 import type { TransactionDTO } from "@/services/transactions.service";
 
 export interface OverviewClientProps {
   initialOverview: OverviewSummaryDTO;
   initialCategories: CategoryDTO[];
+  initialPeople: PersonDTO[];
   ownerInitials: string;
 }
 
 export function OverviewClient({
   initialOverview,
   initialCategories,
+  initialPeople,
   ownerInitials,
 }: OverviewClientProps) {
   const [overview, setOverview] = useState<OverviewSummaryDTO>(initialOverview);
   const [categories, setCategories] = useState<CategoryDTO[]>(initialCategories);
+  const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
   const [amountsHidden, setAmountsHidden] = useState(false);
   const [loadingMonth, setLoadingMonth] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -37,17 +41,21 @@ export function OverviewClient({
   async function refreshOverview(targetMonth: string = overview.month) {
     setLoadingMonth(true);
     try {
-      const [ovRes, catRes] = await Promise.all([
+      const [ovRes, catRes, pplRes] = await Promise.all([
         fetch(`/api/overview?month=${encodeURIComponent(targetMonth)}`),
         fetch("/api/categories"),
+        fetch("/api/people"),
       ]);
       if (ovRes.ok) {
-        const nextOv = (await ovRes.json()) as OverviewSummaryDTO;
-        setOverview(nextOv);
+        setOverview((await ovRes.json()) as OverviewSummaryDTO);
       }
       if (catRes.ok) {
         const nextCat = (await catRes.json()) as { categories?: CategoryDTO[] };
         if (nextCat.categories) setCategories(nextCat.categories);
+      }
+      if (pplRes.ok) {
+        const nextPpl = (await pplRes.json()) as { people?: PersonDTO[] };
+        if (nextPpl.people) setPeople(nextPpl.people);
       }
     } finally {
       setLoadingMonth(false);
@@ -72,7 +80,13 @@ export function OverviewClient({
   const monthLong = formatMonthLong(overview.month);
   const shortMonthName = monthShort.split(" ")[0] ?? monthShort;
 
-  const { monthSummary, dailySpendSeries, accounts, recentTransactions } = overview;
+  const {
+    monthSummary,
+    moneyToCollect,
+    dailySpendSeries,
+    accounts,
+    recentTransactions,
+  } = overview;
   const maxDailySpend = Math.max(
     1,
     ...dailySpendSeries.map((point) => point.amountPaise)
@@ -146,7 +160,8 @@ export function OverviewClient({
 
             <div className="flex flex-wrap items-center justify-between gap-md pt-md border-t border-border">
               <span className="font-body text-body-sm text-text-secondary">
-                Across {accounts.length} active accounts · Transfers excluded from spend
+                Across {accounts.length} active accounts · Personal money separated from{" "}
+                {maskOrFormat(moneyToCollect.totalToCollectPaise)} to collect
               </span>
               <span className="font-mono text-mono-sm text-text-secondary">
                 {loadingMonth ? "Updating…" : monthLong}
@@ -164,7 +179,7 @@ export function OverviewClient({
                 {maskOrFormat(monthSummary.incomePaise)}
               </span>
               <span className="font-body text-body-sm text-text-secondary hidden sm:inline">
-                Excludes transfers
+                Excludes settlements
               </span>
             </div>
 
@@ -176,7 +191,7 @@ export function OverviewClient({
                 {maskOrFormat(monthSummary.expensePaise)}
               </span>
               <span className="font-body text-body-sm text-text-secondary hidden sm:inline">
-                Excludes transfers
+                Your share only
               </span>
             </div>
 
@@ -188,7 +203,7 @@ export function OverviewClient({
                 {maskOrFormat(monthSummary.transferPaise)}
               </span>
               <span className="font-body text-body-sm text-text-secondary hidden sm:inline">
-                Internal movement
+                Excluded from spend
               </span>
             </div>
 
@@ -212,6 +227,31 @@ export function OverviewClient({
               </span>
             </div>
           </section>
+
+          {/* Mobile Single Money-to-Collect Card linked to Settlements */}
+          <Link
+            href="/settlements"
+            className="md:hidden bg-surface border border-border rounded-lg p-lg flex items-center justify-between gap-md hover:bg-surface-raised transition-colors duration-state-change"
+          >
+            <div className="flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                MONEY TO COLLECT
+              </span>
+              <span className="font-mono text-headline-md text-primary tabular-nums">
+                {maskOrFormat(moneyToCollect.totalToCollectPaise)}
+              </span>
+              {moneyToCollect.totalYouOwePaise > 0 ? (
+                <span className="font-body text-body-sm text-text-secondary">
+                  You owe {maskOrFormat(moneyToCollect.totalYouOwePaise)}
+                </span>
+              ) : null}
+            </div>
+            <Badge variant={moneyToCollect.pendingPeopleCount > 0 ? "warning" : "success"}>
+              {moneyToCollect.pendingPeopleCount > 0
+                ? `${moneyToCollect.pendingPeopleCount} PENDING`
+                : "SETTLED"}
+            </Badge>
+          </Link>
 
           {/* Mobile Quick Accounts Strip */}
           <section className="flex flex-col gap-sm md:hidden">
@@ -241,7 +281,7 @@ export function OverviewClient({
             </div>
           </section>
 
-          {/* 3. Daily Personal Spending Trend (clean SVG driven strictly by ledger data) */}
+          {/* 3. Daily Personal Spending Trend */}
           <section className="bg-surface border border-border rounded-lg p-lg md:p-xl flex flex-col gap-lg">
             <div className="flex flex-wrap items-center justify-between gap-md">
               <div className="flex flex-col gap-xs">
@@ -250,7 +290,7 @@ export function OverviewClient({
                 </span>
                 <h2 className="font-headline text-headline-md text-on-surface">
                   {hasAnySpend
-                    ? `${monthLong} daily outflow`
+                    ? `${monthLong} daily personal spend`
                     : `No personal spend recorded in ${monthLong}`}
                 </h2>
               </div>
@@ -269,7 +309,7 @@ export function OverviewClient({
               <div className="border border-dashed border-border rounded-lg p-xl flex flex-col items-start gap-md bg-surface-raised/40">
                 <p className="font-body text-body-sm text-text-secondary">
                   Log your first expense for {monthLong} to plot daily personal spending.
-                  Transfers between your accounts are excluded automatically.
+                  Transfers and other people’s shares are excluded automatically.
                 </p>
                 <Button variant="primary" leadingIcon="add" onClick={openCreateSheet}>
                   <span>Quick Add</span>
@@ -301,17 +341,18 @@ export function OverviewClient({
             ) : (
               <div className="bg-surface border border-border rounded-lg divide-y divide-border">
                 {recentTransactions.map((tx) => (
-                  <button
+                  <Link
                     key={tx.id}
-                    type="button"
-                    onClick={() => openEditSheet(tx)}
+                    href={`/transactions/${tx.id}`}
                     className="w-full text-left p-md flex items-center justify-between gap-md min-h-[60px] active:bg-surface-hover"
                   >
                     <div className="flex items-center gap-md min-w-0">
                       <span className="w-9 h-9 shrink-0 rounded bg-surface-raised border border-border flex items-center justify-center text-text-secondary">
                         <MaterialIcon
                           name={
-                            tx.type === "TRANSFER"
+                            tx.isShared
+                              ? "group"
+                              : tx.type === "TRANSFER"
                               ? "swap_horiz"
                               : tx.type === "INCOME"
                               ? "south_west"
@@ -319,7 +360,9 @@ export function OverviewClient({
                           }
                           size={18}
                           className={
-                            tx.type === "TRANSFER"
+                            tx.isShared
+                              ? "text-warning"
+                              : tx.type === "TRANSFER"
                               ? "text-info"
                               : tx.type === "INCOME"
                               ? "text-primary"
@@ -331,20 +374,26 @@ export function OverviewClient({
                         <span className="font-body text-body-md text-on-surface truncate">
                           {tx.note ??
                             (tx.type === "TRANSFER"
-                              ? `${tx.accountName} → ${tx.toAccountName ?? ""}`
+                              ? `${tx.accountName ?? ""} → ${tx.toAccountName ?? ""}`
                               : tx.subcategoryName ?? tx.categoryName ?? "Transaction")}
                         </span>
                         <span className="font-body text-body-sm text-text-secondary truncate">
-                          {tx.type === "TRANSFER"
+                          {tx.isShared
+                            ? `Shared · ${
+                                tx.paidByPersonName
+                                  ? `Paid by ${tx.paidByPersonName}`
+                                  : tx.accountName ?? ""
+                              }`
+                            : tx.type === "TRANSFER"
                             ? "Transfer · Excluded"
                             : `${tx.categoryName ?? ""}${
                                 tx.subcategoryName ? ` · ${tx.subcategoryName}` : ""
-                              } · ${tx.accountName}`}
+                              } · ${tx.accountName ?? ""}`}
                         </span>
                       </div>
                     </div>
                     <TransactionAmountText tx={tx} hidden={amountsHidden} />
-                  </button>
+                  </Link>
                 ))}
               </div>
             )}
@@ -391,6 +440,74 @@ export function OverviewClient({
             </div>
           </section>
 
+          {/* Single Money to Collect Metric Panel linked to Settlements */}
+          <section className="hidden md:flex bg-surface border border-border rounded-lg p-xl flex-col gap-lg">
+            <div className="flex items-center justify-between gap-md">
+              <div className="flex flex-col gap-xs">
+                <Link
+                  href="/settlements"
+                  className="font-label text-label-xs uppercase text-text-secondary hover:text-on-surface"
+                >
+                  MONEY TO COLLECT
+                </Link>
+                <Link
+                  href="/settlements"
+                  className="font-mono text-headline-md text-primary tabular-nums hover:underline"
+                >
+                  {maskOrFormat(moneyToCollect.totalToCollectPaise)}
+                </Link>
+              </div>
+              <Link href="/settlements">
+                <Badge
+                  variant={
+                    moneyToCollect.pendingPeopleCount > 0 ? "warning" : "success"
+                  }
+                >
+                  {moneyToCollect.pendingPeopleCount > 0
+                    ? `${moneyToCollect.pendingPeopleCount} PENDING`
+                    : "SETTLED"}
+                </Badge>
+              </Link>
+            </div>
+
+            {moneyToCollect.topPeople.length > 0 ? (
+              <div className="flex flex-col divide-y divide-border">
+                {moneyToCollect.topPeople.map((person) => (
+                  <Link
+                    key={person.personId}
+                    href={`/settlements/${person.personId}`}
+                    className="py-sm first:pt-0 last:pb-0 flex items-center justify-between hover:text-primary"
+                  >
+                    <span className="font-body text-body-md text-on-surface">
+                      {person.name}
+                    </span>
+                    <span className="font-mono text-mono-sm text-on-surface tabular-nums">
+                      {maskOrFormat(person.remainingPaise)}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="font-body text-body-sm text-text-secondary">
+                All shared expenses are settled.
+              </p>
+            )}
+
+            <div className="pt-sm border-t border-border flex items-center justify-between">
+              <span className="font-body text-body-sm text-text-secondary">
+                {moneyToCollect.totalYouOwePaise > 0
+                  ? `You owe ${maskOrFormat(moneyToCollect.totalYouOwePaise)}`
+                  : "No pending payables"}
+              </span>
+              <Link
+                href="/settlements"
+                className="font-label text-label-md text-primary hover:underline"
+              >
+                Settlements →
+              </Link>
+            </div>
+          </section>
+
           {/* Desktop Recent Transactions */}
           <section className="hidden md:flex bg-surface border border-border rounded-lg p-xl flex-col gap-md">
             <div className="flex items-center justify-between">
@@ -423,11 +540,14 @@ export function OverviewClient({
                       <span className="font-body text-body-md text-on-surface truncate">
                         {tx.note ??
                           (tx.type === "TRANSFER"
-                            ? `${tx.accountName} → ${tx.toAccountName ?? ""}`
+                            ? `${tx.accountName ?? ""} → ${tx.toAccountName ?? ""}`
                             : tx.subcategoryName ?? tx.categoryName ?? "Entry")}
                       </span>
                       <span className="font-body text-body-sm text-text-secondary truncate">
-                        {formatDayShort(tx.occurredAt)} · {tx.accountName}
+                        {formatDayShort(tx.occurredAt)} ·{" "}
+                        {tx.paidByPersonName
+                          ? `Paid by ${tx.paidByPersonName}`
+                          : tx.accountName ?? "—"}
                       </span>
                     </div>
                     <TransactionAmountText tx={tx} hidden={amountsHidden} />
@@ -444,6 +564,7 @@ export function OverviewClient({
         onClose={() => setSheetOpen(false)}
         accounts={accounts}
         categories={categories}
+        people={people}
         initialTransaction={editingTx}
         onSaved={() => void refreshOverview(overview.month)}
       />
@@ -603,13 +724,7 @@ function DailySpendChart({
         {points
           .filter((pt) => pt.amountPaise > 0)
           .map((pt) => (
-            <circle
-              key={pt.day}
-              cx={pt.x}
-              cy={pt.y}
-              r="3"
-              fill="#C7F36B"
-            />
+            <circle key={pt.day} cx={pt.x} cy={pt.y} r="3" fill="#C7F36B" />
           ))}
       </svg>
     </div>

@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation";
 import { OverviewClient } from "@/components/overview/OverviewClient";
 import { getServerSession } from "@/lib/auth/middleware";
-import { listCategoriesHierarchy } from "@/services/categories.service";
 import { getCurrentMonthString } from "@/services/balance";
+import { listCategoriesHierarchy } from "@/services/categories.service";
 import { getOverviewSummary, type OverviewSummaryDTO } from "@/services/overview.service";
+import { listPeople } from "@/services/people.service";
 
 export const dynamic = "force-dynamic";
 
@@ -26,17 +27,25 @@ export default async function OverviewPage() {
       prevMonthExpensePaise: 0,
       expenseDeltaPaise: 0,
     },
+    moneyToCollect: {
+      totalToCollectPaise: 0,
+      totalYouOwePaise: 0,
+      pendingPeopleCount: 0,
+      topPeople: [],
+    },
     dailySpendSeries: [],
     accounts: [],
     recentTransactions: [],
   };
   let initialCategories: Awaited<ReturnType<typeof listCategoriesHierarchy>> = [];
+  let initialPeople: Awaited<ReturnType<typeof listPeople>> = [];
 
   if (process.env.DATABASE_URL) {
     try {
-      [initialOverview, initialCategories] = await Promise.all([
+      [initialOverview, initialCategories, initialPeople] = await Promise.all([
         getOverviewSummary(currentMonth),
         listCategoriesHierarchy({ includeInactive: false }),
+        listPeople({ includeInactive: false }),
       ]);
     } catch (error) {
       console.error("Failed to load Overview data:", error);
@@ -47,6 +56,7 @@ export default async function OverviewPage() {
     <OverviewClient
       initialOverview={initialOverview}
       initialCategories={initialCategories}
+      initialPeople={initialPeople}
       ownerInitials={session.initials}
     />
   );

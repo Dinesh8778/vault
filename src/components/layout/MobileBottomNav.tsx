@@ -63,14 +63,16 @@ export function MobileBottomNav({
           <span className="font-label text-label-xs">Add</span>
         </button>
 
-        <span
-          aria-disabled="true"
-          title="Settlements unlock in Phase 2"
-          className="flex flex-col items-center justify-center min-w-[56px] min-h-[48px] text-text-muted gap-xs opacity-60 cursor-not-allowed"
+        <Link
+          href="/settlements"
+          aria-current={activeId === "settlements" ? "page" : undefined}
+          className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] gap-xs ${
+            activeId === "settlements" ? "text-primary" : "text-text-secondary"
+          }`}
         >
           <MaterialIcon name="handshake" size={20} />
           <span className="font-label text-label-xs">Settle</span>
-        </span>
+        </Link>
 
         <button
           type="button"

@@ -24,7 +24,7 @@ export interface ReconciliationTransactionInput {
   id: string;
   type: VaultTransactionType;
   amountPaise: bigint;
-  accountId: string;
+  accountId: string | null;
   toAccountId: string | null;
   occurredAt: Date;
   isDeleted: boolean;

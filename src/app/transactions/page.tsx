@@ -4,6 +4,7 @@ import { getServerSession } from "@/lib/auth/middleware";
 import { listAccountsWithBalances } from "@/services/accounts.service";
 import { getCurrentMonthString } from "@/services/balance";
 import { listCategoriesHierarchy } from "@/services/categories.service";
+import { listPeople } from "@/services/people.service";
 import { listTransactions } from "@/services/transactions.service";
 
 export const dynamic = "force-dynamic";
@@ -28,17 +29,20 @@ export default async function TransactionsPage() {
   };
   let accounts: Awaited<ReturnType<typeof listAccountsWithBalances>>["accounts"] = [];
   let categories: Awaited<ReturnType<typeof listCategoriesHierarchy>> = [];
+  let people: Awaited<ReturnType<typeof listPeople>> = [];
 
   if (process.env.DATABASE_URL) {
     try {
-      const [txRes, accRes, catRes] = await Promise.all([
+      const [txRes, accRes, catRes, pplRes] = await Promise.all([
         listTransactions({ month: currentMonth, limit: 100 }),
         listAccountsWithBalances({ includeInactive: false }),
         listCategoriesHierarchy({ includeInactive: false }),
+        listPeople({ includeInactive: false }),
       ]);
       ledger = txRes;
       accounts = accRes.accounts;
       categories = catRes;
+      people = pplRes;
     } catch (error) {
       console.error("Failed to load Transactions page:", error);
     }
@@ -52,6 +56,7 @@ export default async function TransactionsPage() {
       initialNextCursor={ledger.nextCursor}
       initialAccounts={accounts}
       initialCategories={categories}
+      initialPeople={people}
       ownerInitials={session.initials}
     />
   );

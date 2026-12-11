@@ -10,10 +10,21 @@ export interface BalanceTransactionRecord {
   id: string;
   type: VaultTransactionType;
   amountPaise: bigint;
-  accountId: string;
+  mySharePaise?: bigint | null;
+  isShared?: boolean;
+  accountId: string | null;
   toAccountId: string | null;
+  paidByPersonId?: string | null;
   occurredAt: Date;
   isDeleted: boolean;
+}
+
+export interface BalanceSettlementRecord {
+  id: string;
+  accountId: string;
+  direction: "RECEIVED" | "PAID";
+  amountPaise: bigint;
+  occurredAt: Date;
 }
 
 export interface AccountBalanceBreakdown {
@@ -23,6 +34,8 @@ export interface AccountBalanceBreakdown {
   expensePaise: bigint;
   transferInPaise: bigint;
   transferOutPaise: bigint;
+  settlementReceivedPaise: bigint;
+  settlementPaidPaise: bigint;
   balancePaise: bigint;
   transactionCount: number;
 }
@@ -48,18 +61,36 @@ export interface CategoryValidationTarget {
   isActive: boolean;
 }
 
+export function resolvePersonalExpensePaise(tx: {
+  type: VaultTransactionType;
+  amountPaise: bigint;
+  mySharePaise?: bigint | null;
+  isShared?: boolean;
+}): bigint {
+  if (tx.type !== "EXPENSE") return 0n;
+  if (tx.isShared && tx.mySharePaise !== null && tx.mySharePaise !== undefined) {
+    return tx.mySharePaise;
+  }
+  return tx.amountPaise;
+}
+
 /**
  * Computes exact integer-paise balance and cashflow breakdown for one account.
- * Soft-deleted transactions are always excluded.
+ * - Soft-deleted transactions are excluded.
+ * - Transactions paid by another person (`accountId === null`) do not change account balance.
+ * - Settlements (`RECEIVED` / `PAID`) adjust account balance without counting as income or expense.
  */
 export function computeAccountBalanceBreakdown(
   account: BalanceAccountRecord,
-  transactions: ReadonlyArray<BalanceTransactionRecord>
+  transactions: ReadonlyArray<BalanceTransactionRecord>,
+  settlements: ReadonlyArray<BalanceSettlementRecord> = []
 ): AccountBalanceBreakdown {
   let incomePaise = 0n;
   let expensePaise = 0n;
   let transferInPaise = 0n;
   let transferOutPaise = 0n;
+  let settlementReceivedPaise = 0n;
+  let settlementPaidPaise = 0n;
   let transactionCount = 0;
 
   for (const tx of transactions) {
@@ -85,12 +116,23 @@ export function computeAccountBalanceBreakdown(
     }
   }
 
+  for (const s of settlements) {
+    if (s.accountId !== account.id) continue;
+    if (s.direction === "RECEIVED") {
+      settlementReceivedPaise += s.amountPaise;
+    } else if (s.direction === "PAID") {
+      settlementPaidPaise += s.amountPaise;
+    }
+  }
+
   const balancePaise =
     account.openingBalancePaise +
     incomePaise -
     expensePaise +
     transferInPaise -
-    transferOutPaise;
+    transferOutPaise +
+    settlementReceivedPaise -
+    settlementPaidPaise;
 
   return {
     accountId: account.id,
@@ -99,6 +141,8 @@ export function computeAccountBalanceBreakdown(
     expensePaise,
     transferInPaise,
     transferOutPaise,
+    settlementReceivedPaise,
+    settlementPaidPaise,
     balancePaise,
     transactionCount,
   };
@@ -106,7 +150,8 @@ export function computeAccountBalanceBreakdown(
 
 /**
  * Computes period income, personal spend, and net cashflow.
- * Transfers are strictly excluded from income and expense totals.
+ * - For shared expenses, only the owner's share (`mySharePaise`) counts as personal spend.
+ * - Transfers and settlements are strictly excluded from income and expense totals.
  */
 export function computeLedgerTotals(
   transactions: ReadonlyArray<BalanceTransactionRecord>
@@ -123,7 +168,7 @@ export function computeLedgerTotals(
     if (tx.type === "INCOME") {
       totalIncomePaise += tx.amountPaise;
     } else if (tx.type === "EXPENSE") {
-      totalExpensePaise += tx.amountPaise;
+      totalExpensePaise += resolvePersonalExpensePaise(tx);
     } else if (tx.type === "TRANSFER") {
       totalTransferPaise += tx.amountPaise;
     }
@@ -139,7 +184,7 @@ export function computeLedgerTotals(
 }
 
 /**
- * Computes daily personal spending points (EXPENSE only; transfers excluded) for a UTC month.
+ * Computes daily personal spending points (my share for shared expenses; transfers excluded).
  */
 export function computeDailySpendSeries(
   transactions: ReadonlyArray<BalanceTransactionRecord>,
@@ -156,7 +201,7 @@ export function computeDailySpendSeries(
     if (txYear !== year || txMonth !== monthOneBased) continue;
     const dayIdx = tx.occurredAt.getUTCDate() - 1;
     if (dayIdx >= 0 && dayIdx < daysInMonth) {
-      buckets[dayIdx] += tx.amountPaise;
+      buckets[dayIdx] += resolvePersonalExpensePaise(tx);
     }
   }
 

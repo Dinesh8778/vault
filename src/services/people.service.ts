@@ -1,0 +1,107 @@
+import type { Person } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import type { CreatePersonInput, UpdatePersonInput } from "@/lib/validation/people";
+import { ServiceError } from "./errors";
+
+export interface PersonDTO {
+  id: string;
+  name: string;
+  phone: string | null;
+  notes: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function toPersonDTO(person: Person): PersonDTO {
+  return {
+    id: person.id,
+    name: person.name,
+    phone: person.phone,
+    notes: person.notes,
+    isActive: person.isActive,
+    createdAt: person.createdAt.toISOString(),
+    updatedAt: person.updatedAt.toISOString(),
+  };
+}
+
+export async function listPeople(options?: {
+  includeInactive?: boolean;
+}): Promise<PersonDTO[]> {
+  const includeInactive = options?.includeInactive ?? false;
+  const rows = await prisma.person.findMany({
+    where: includeInactive ? undefined : { isActive: true },
+    orderBy: [{ name: "asc" }],
+  });
+  return rows.map(toPersonDTO);
+}
+
+export async function createPerson(input: CreatePersonInput): Promise<PersonDTO> {
+  const existing = await prisma.person.findFirst({
+    where: { name: { equals: input.name, mode: "insensitive" } },
+  });
+  if (existing) {
+    if (!existing.isActive) {
+      const reactivated = await prisma.person.update({
+        where: { id: existing.id },
+        data: {
+          isActive: true,
+          phone: input.phone ?? existing.phone,
+          notes: input.notes ?? existing.notes,
+        },
+      });
+      return toPersonDTO(reactivated);
+    }
+    throw new ServiceError(
+      409,
+      "PERSON_EXISTS",
+      `Person "${existing.name}" already exists.`
+    );
+  }
+
+  const created = await prisma.person.create({
+    data: {
+      name: input.name,
+      phone: input.phone,
+      notes: input.notes,
+    },
+  });
+  return toPersonDTO(created);
+}
+
+export async function updatePerson(
+  id: string,
+  input: UpdatePersonInput
+): Promise<PersonDTO> {
+  const existing = await prisma.person.findUnique({ where: { id } });
+  if (!existing) {
+    throw new ServiceError(404, "PERSON_NOT_FOUND", "Person not found.");
+  }
+
+  if (input.name && input.name.toLowerCase() !== existing.name.toLowerCase()) {
+    const conflict = await prisma.person.findFirst({
+      where: {
+        id: { not: id },
+        name: { equals: input.name, mode: "insensitive" },
+      },
+    });
+    if (conflict) {
+      throw new ServiceError(
+        409,
+        "PERSON_EXISTS",
+        `Another person named "${conflict.name}" already exists.`
+      );
+    }
+  }
+
+  const updated = await prisma.person.update({
+    where: { id },
+    data: {
+      name: input.name ?? existing.name,
+      phone: input.phone !== undefined ? input.phone : existing.phone,
+      notes: input.notes !== undefined ? input.notes : existing.notes,
+      isActive: input.isActive !== undefined ? input.isActive : existing.isActive,
+    },
+  });
+  return toPersonDTO(updated);
+}

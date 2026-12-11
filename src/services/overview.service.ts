@@ -6,7 +6,12 @@ import {
   computeLedgerTotals,
   getCurrentMonthString,
   getMonthDateRangeUtc,
+  resolvePersonalExpensePaise,
 } from "./balance";
+import {
+  getOverviewMoneyToCollect,
+  type OverviewMoneyToCollectDTO,
+} from "./settlements.service";
 import { serializeTransaction, type TransactionDTO } from "./transactions.service";
 
 export interface OverviewSummaryDTO {
@@ -21,6 +26,7 @@ export interface OverviewSummaryDTO {
     prevMonthExpensePaise: number;
     expenseDeltaPaise: number;
   };
+  moneyToCollect: OverviewMoneyToCollectDTO;
   dailySpendSeries: Array<{ day: number; amountPaise: number }>;
   accounts: AccountWithBalanceDTO[];
   recentTransactions: TransactionDTO[];
@@ -32,51 +38,73 @@ export async function getOverviewSummary(month?: string): Promise<OverviewSummar
     getMonthDateRangeUtc(activeMonth);
   const { start: prevStart, end: prevEnd } = getMonthDateRangeUtc(prevMonthStr);
 
-  const [accountsResult, monthTransactions, prevMonthExpenses, recentRows] =
-    await Promise.all([
-      listAccountsWithBalances({ includeInactive: false }),
-      prisma.transaction.findMany({
-        where: {
-          isDeleted: false,
-          occurredAt: { gte: start, lt: end },
+  const [
+    accountsResult,
+    moneyToCollect,
+    monthTransactions,
+    prevMonthExpenses,
+    recentRows,
+  ] = await Promise.all([
+    listAccountsWithBalances({ includeInactive: false }),
+    getOverviewMoneyToCollect(),
+    prisma.transaction.findMany({
+      where: {
+        isDeleted: false,
+        occurredAt: { gte: start, lt: end },
+      },
+      select: {
+        id: true,
+        type: true,
+        amountPaise: true,
+        mySharePaise: true,
+        isShared: true,
+        accountId: true,
+        toAccountId: true,
+        paidByPersonId: true,
+        occurredAt: true,
+        isDeleted: true,
+      },
+    }),
+    prisma.transaction.findMany({
+      where: {
+        isDeleted: false,
+        type: "EXPENSE",
+        occurredAt: { gte: prevStart, lt: prevEnd },
+      },
+      select: {
+        type: true,
+        amountPaise: true,
+        mySharePaise: true,
+        isShared: true,
+      },
+    }),
+    prisma.transaction.findMany({
+      where: {
+        isDeleted: false,
+        occurredAt: { gte: start, lt: end },
+      },
+      include: {
+        account: { select: { id: true, name: true } },
+        toAccount: { select: { id: true, name: true } },
+        category: { select: { id: true, name: true } },
+        subcategory: { select: { id: true, name: true } },
+        paidByPerson: { select: { id: true, name: true } },
+        shares: {
+          include: {
+            person: { select: { id: true, name: true } },
+            allocations: { select: { amountPaise: true } },
+          },
+          orderBy: [{ createdAt: "asc" }],
         },
-        select: {
-          id: true,
-          type: true,
-          amountPaise: true,
-          accountId: true,
-          toAccountId: true,
-          occurredAt: true,
-          isDeleted: true,
-        },
-      }),
-      prisma.transaction.findMany({
-        where: {
-          isDeleted: false,
-          type: "EXPENSE",
-          occurredAt: { gte: prevStart, lt: prevEnd },
-        },
-        select: { amountPaise: true },
-      }),
-      prisma.transaction.findMany({
-        where: {
-          isDeleted: false,
-          occurredAt: { gte: start, lt: end },
-        },
-        include: {
-          account: { select: { id: true, name: true } },
-          toAccount: { select: { id: true, name: true } },
-          category: { select: { id: true, name: true } },
-          subcategory: { select: { id: true, name: true } },
-        },
-        orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
-        take: 5,
-      }),
-    ]);
+      },
+      orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+      take: 5,
+    }),
+  ]);
 
   const monthTotals = computeLedgerTotals(monthTransactions);
   const prevExpenseTotal = prevMonthExpenses.reduce(
-    (sum, item) => sum + item.amountPaise,
+    (sum, item) => sum + resolvePersonalExpensePaise(item),
     0n
   );
   const expenseDelta = monthTotals.totalExpensePaise - prevExpenseTotal;
@@ -94,6 +122,7 @@ export async function getOverviewSummary(month?: string): Promise<OverviewSummar
       prevMonthExpensePaise: paiseToSafeNumber(prevExpenseTotal),
       expenseDeltaPaise: paiseToSafeNumber(expenseDelta),
     },
+    moneyToCollect,
     dailySpendSeries: dailySeries.map((pt) => ({
       day: pt.day,
       amountPaise: paiseToSafeNumber(pt.amountPaise),

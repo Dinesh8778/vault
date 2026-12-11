@@ -1,0 +1,391 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { VaultShell } from "@/components/layout/VaultShell";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { formatDateFull, formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatInrFromPaise } from "@/lib/money";
+import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { PersonDTO } from "@/services/people.service";
+import type {
+  PersonSettlementSummaryDTO,
+  SettlementsSummaryDTO,
+} from "@/services/settlements.service";
+import { SettlementFormSheet } from "./SettlementFormSheet";
+
+export interface SettlementsClientProps {
+  initialSummary: SettlementsSummaryDTO;
+  initialPeople: PersonDTO[];
+  initialAccounts: AccountWithBalanceDTO[];
+  currentMonth: string;
+  ownerInitials: string;
+}
+
+export function SettlementsClient({
+  initialSummary,
+  initialPeople,
+  initialAccounts,
+  currentMonth,
+  ownerInitials,
+}: SettlementsClientProps) {
+  const [summary, setSummary] = useState<SettlementsSummaryDTO>(initialSummary);
+  const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
+  const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
+  const [filterTab, setFilterTab] = useState<"PENDING" | "SETTLED">("PENDING");
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [presetPersonId, setPresetPersonId] = useState<string | undefined>();
+  const [presetDirection, setPresetDirection] = useState<"RECEIVED" | "PAID">(
+    "RECEIVED"
+  );
+  const [presetAmountPaise, setPresetAmountPaise] = useState<number | undefined>();
+
+  async function refreshData() {
+    const [sumRes, pplRes, accRes] = await Promise.all([
+      fetch("/api/settlements"),
+      fetch("/api/people"),
+      fetch("/api/accounts"),
+    ]);
+    if (sumRes.ok) {
+      setSummary((await sumRes.json()) as SettlementsSummaryDTO);
+    }
+    if (pplRes.ok) {
+      const json = (await pplRes.json()) as { people?: PersonDTO[] };
+      if (json.people) setPeople(json.people);
+    }
+    if (accRes.ok) {
+      const json = (await accRes.json()) as { accounts?: AccountWithBalanceDTO[] };
+      if (json.accounts) setAccounts(json.accounts);
+    }
+  }
+
+  function openNewSettlement() {
+    setPresetPersonId(undefined);
+    setPresetDirection("RECEIVED");
+    setPresetAmountPaise(undefined);
+    setSheetOpen(true);
+  }
+
+  function openQuickSettle(
+    item: PersonSettlementSummaryDTO,
+    direction: "RECEIVED" | "PAID"
+  ) {
+    setPresetPersonId(item.personId);
+    setPresetDirection(direction);
+    setPresetAmountPaise(item.remainingPaise);
+    setSheetOpen(true);
+  }
+
+  async function handleDeleteSettlement(id: string) {
+    const res = await fetch(`/api/settlements/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      await refreshData();
+    }
+  }
+
+  const filterList = (list: ReadonlyArray<PersonSettlementSummaryDTO>) =>
+    filterTab === "PENDING"
+      ? list.filter((p) => p.remainingPaise > 0)
+      : list.filter((p) => p.remainingPaise === 0);
+
+  const visibleOwedToMe = filterList(summary.owedToMe);
+  const visibleYouOwe = filterList(summary.youOwe);
+
+  return (
+    <VaultShell
+      activeNavId="settlements"
+      ownerInitials={ownerInitials}
+      month={currentMonth}
+      monthLabel={formatMonthLong(currentMonth)}
+      monthShortLabel={formatMonthShort(currentMonth)}
+      onTransactionSaved={() => void refreshData()}
+    >
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-md">
+        <div className="flex flex-col gap-xs">
+          <h1 className="font-headline text-headline-lg text-on-background">
+            Settlements
+          </h1>
+          <p className="font-body text-body-sm text-text-secondary">
+            Calm tracking for shared expenses. Net receivable:{" "}
+            <span className="font-mono text-on-surface tabular-nums">
+              {formatInrFromPaise(summary.netReceivablePaise, {
+                showPositiveSign: true,
+              })}
+            </span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-sm">
+          <div className="flex items-center bg-surface border border-border rounded p-xs">
+            <button
+              type="button"
+              onClick={() => setFilterTab("PENDING")}
+              className={
+                filterTab === "PENDING"
+                  ? "px-md py-xs rounded-sm bg-surface-raised text-on-surface font-label text-label-md"
+                  : "px-md py-xs rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
+              }
+            >
+              Pending ({summary.pendingCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterTab("SETTLED")}
+              className={
+                filterTab === "SETTLED"
+                  ? "px-md py-xs rounded-sm bg-surface-raised text-on-surface font-label text-label-md"
+                  : "px-md py-xs rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
+              }
+            >
+              Settled
+            </button>
+          </div>
+
+          <Button variant="primary" leadingIcon="add" onClick={openNewSettlement}>
+            <span>Add settlement</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Asymmetric 7/5 Split: YOU ARE OWED (left) & YOU OWE (right) */}
+      <div className="grid grid-cols-12 gap-xl items-start">
+        {/* YOU ARE OWED */}
+        <section className="col-span-12 lg:col-span-7 bg-surface border border-border rounded-lg overflow-hidden">
+          <div className="px-xl py-lg border-b border-border flex items-center justify-between">
+            <div className="flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                YOU ARE OWED
+              </span>
+              <span className="font-mono text-headline-md text-primary tabular-nums">
+                {formatInrFromPaise(summary.totalToCollectPaise)}
+              </span>
+            </div>
+            <span className="font-label text-label-md text-text-secondary">
+              {visibleOwedToMe.length} people
+            </span>
+          </div>
+
+          {visibleOwedToMe.length === 0 ? (
+            <div className="p-xl">
+              <p className="font-body text-body-sm text-text-secondary">
+                {filterTab === "PENDING"
+                  ? "No pending amounts owed to you."
+                  : "No settled people yet."}
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {visibleOwedToMe.map((item) => (
+                <div
+                  key={item.personId}
+                  className="p-lg md:p-xl flex flex-wrap items-center justify-between gap-md"
+                >
+                  <div className="flex flex-col gap-xs min-w-0">
+                    <div className="flex items-center gap-sm">
+                      <Link
+                        href={`/settlements/${item.personId}`}
+                        className="font-title text-title-md text-on-surface hover:text-primary"
+                      >
+                        {item.name}
+                      </Link>
+                      <StatusBadge status={item.status} />
+                    </div>
+                    <span className="font-body text-body-sm text-text-secondary">
+                      {item.latestSummary ?? "Shared expense"} · {item.shareCount}{" "}
+                      {item.shareCount === 1 ? "share" : "shares"}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-md ml-auto">
+                    <span className="font-mono text-mono-md text-on-surface tabular-nums">
+                      {formatInrFromPaise(
+                        filterTab === "PENDING"
+                          ? item.remainingPaise
+                          : item.totalOwedPaise
+                      )}
+                    </span>
+                    {item.remainingPaise > 0 ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() => openQuickSettle(item, "RECEIVED")}
+                      >
+                        <span>Mark as paid</span>
+                      </Button>
+                    ) : null}
+                    <Link
+                      href={`/settlements/${item.personId}`}
+                      className="font-label text-label-md text-primary hover:underline px-xs"
+                    >
+                      View
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* YOU OWE */}
+        <section className="col-span-12 lg:col-span-5 bg-surface border border-border rounded-lg overflow-hidden">
+          <div className="px-xl py-lg border-b border-border flex items-center justify-between">
+            <div className="flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                YOU OWE
+              </span>
+              <span className="font-mono text-headline-md text-on-surface tabular-nums">
+                {formatInrFromPaise(summary.totalYouOwePaise)}
+              </span>
+            </div>
+            <span className="font-label text-label-md text-text-secondary">
+              {visibleYouOwe.length}{" "}
+              {visibleYouOwe.length === 1 ? "person" : "people"}
+            </span>
+          </div>
+
+          {visibleYouOwe.length === 0 ? (
+            <div className="p-xl">
+              <p className="font-body text-body-sm text-text-secondary">
+                {filterTab === "PENDING"
+                  ? "You owe nothing right now."
+                  : "No settled outgoing debts yet."}
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {visibleYouOwe.map((item) => (
+                <div
+                  key={item.personId}
+                  className="p-lg md:p-xl flex flex-col gap-md"
+                >
+                  <div className="flex items-start justify-between gap-md">
+                    <div className="flex flex-col gap-xs">
+                      <Link
+                        href={`/settlements/${item.personId}`}
+                        className="font-title text-title-md text-on-surface hover:text-primary"
+                      >
+                        {item.name}
+                      </Link>
+                      <span className="font-body text-body-sm text-text-secondary">
+                        {item.latestSummary ?? "Shared expense"} · {item.shareCount}{" "}
+                        {item.shareCount === 1 ? "share" : "shares"}
+                      </span>
+                    </div>
+                    <span className="font-mono text-mono-md text-negative tabular-nums">
+                      {formatInrFromPaise(
+                        filterTab === "PENDING"
+                          ? item.remainingPaise
+                          : item.totalOwedPaise
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-sm border-t border-border">
+                    <StatusBadge status={item.status} />
+                    <div className="flex items-center gap-sm">
+                      <Link
+                        href={`/settlements/${item.personId}`}
+                        className="font-label text-label-md text-text-secondary hover:text-on-surface"
+                      >
+                        View
+                      </Link>
+                      {item.remainingPaise > 0 ? (
+                        <Button
+                          variant="primary"
+                          onClick={() => openQuickSettle(item, "PAID")}
+                        >
+                          <span>Mark as paid</span>
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Recent Settlement History */}
+      {summary.recentSettlements.length > 0 ? (
+        <section className="flex flex-col gap-sm">
+          <span className="font-label text-label-xs uppercase text-text-secondary">
+            RECENT SETTLEMENT PAYMENTS (EXCLUDED FROM INCOME/EXPENSE)
+          </span>
+          <div className="bg-surface border border-border rounded-lg divide-y divide-border">
+            {summary.recentSettlements.map((s) => (
+              <div
+                key={s.id}
+                className="p-md md:px-xl flex flex-wrap items-center justify-between gap-md"
+              >
+                <div className="flex flex-col gap-xs">
+                  <div className="flex items-center gap-sm">
+                    <Link
+                      href={`/settlements/${s.personId}`}
+                      className="font-body text-body-md font-medium text-on-surface hover:text-primary"
+                    >
+                      {s.personName}
+                    </Link>
+                    <Badge variant={s.direction === "RECEIVED" ? "success" : "warning"}>
+                      {s.direction === "RECEIVED" ? "Received" : "Paid"}
+                    </Badge>
+                  </div>
+                  <span className="font-body text-body-sm text-text-secondary">
+                    {formatDateFull(s.occurredAt)} · {s.accountName} · Allocated to{" "}
+                    {s.allocations.length}{" "}
+                    {s.allocations.length === 1 ? "share" : "shares"}
+                    {s.note ? ` · ${s.note}` : ""}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-md">
+                  <span
+                    className={`font-mono text-mono-md tabular-nums ${
+                      s.direction === "RECEIVED" ? "text-primary" : "text-negative"
+                    }`}
+                  >
+                    {s.direction === "RECEIVED" ? "+" : "-"}
+                    {formatInrFromPaise(s.amountPaise)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteSettlement(s.id)}
+                    className="font-label text-label-md text-text-secondary hover:text-negative"
+                  >
+                    Undo
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <SettlementFormSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        people={people}
+        accounts={accounts}
+        defaultPersonId={presetPersonId}
+        defaultDirection={presetDirection}
+        defaultAmountPaise={presetAmountPaise}
+        onSaved={() => void refreshData()}
+      />
+    </VaultShell>
+  );
+}
+
+function StatusBadge({
+  status,
+}: {
+  status: "PENDING" | "PARTIALLY_SETTLED" | "SETTLED";
+}) {
+  if (status === "SETTLED") {
+    return <Badge variant="success">Settled</Badge>;
+  }
+  if (status === "PARTIALLY_SETTLED") {
+    return <Badge variant="info">Partial</Badge>;
+  }
+  return <Badge variant="warning">Pending</Badge>;
+}

@@ -33,6 +33,11 @@ enum SettlementStatus {
   SETTLED
 }
 
+enum SettlementDirection {
+  RECEIVED
+  PAID
+}
+
 enum ImportReviewStatus {
   PENDING
   RESOLVED
@@ -40,26 +45,26 @@ enum ImportReviewStatus {
 }
 
 model Account {
-  id                     String              @id @default(cuid())
-  slug                   String              @unique
+  id                     String    @id @default(cuid())
+  slug                   String    @unique
   name                   String
   type                   AccountType
   subtitle               String?
-  openingBalancePaise    BigInt              @default(0) @db.BigInt
+  openingBalancePaise    BigInt    @default(0) @db.BigInt
   openingBalanceDate     DateTime?
-  openingBalanceSet      Boolean             @default(false)
-  realBalancePaise       BigInt?             @db.BigInt
+  openingBalanceSet      Boolean   @default(false)
+  realBalancePaise       BigInt?   @db.BigInt
   realBalanceUpdatedAt   DateTime?
-  requiresReconciliation Boolean             @default(true)
-  currency               String              @default("INR")
-  isActive               Boolean             @default(true)
-  sortOrder              Int                 @default(0)
-  createdAt              DateTime            @default(now())
-  updatedAt              DateTime            @updatedAt
+  requiresReconciliation Boolean   @default(true)
+  currency               String    @default("INR")
+  isActive               Boolean   @default(true)
+  sortOrder              Int       @default(0)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
-  transactions       Transaction[]       @relation("PrimaryAccountTransactions")
-  incomingTransfers  Transaction[]       @relation("TransferTargetTransactions")
-  settlementPayments SettlementPayment[]
+  transactions      Transaction[] @relation("PrimaryAccountTransactions")
+  incomingTransfers Transaction[] @relation("TransferTargetTransactions")
+  settlements       Settlement[]
 
   @@index([isActive, sortOrder])
 }
@@ -97,18 +102,18 @@ model TripEvent {
 }
 
 model ImportBatch {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   sourceType    String
   sourceFile    String
   cutoffDate    DateTime?
-  dryRun        Boolean  @default(false)
-  totalRows     Int      @default(0)
-  importedCount Int      @default(0)
-  skippedCount  Int      @default(0)
-  reviewCount   Int      @default(0)
-  errorCount    Int      @default(0)
-  summary       Json?    @db.JsonB
-  createdAt     DateTime @default(now())
+  dryRun        Boolean   @default(false)
+  totalRows     Int       @default(0)
+  importedCount Int       @default(0)
+  skippedCount  Int       @default(0)
+  reviewCount   Int       @default(0)
+  errorCount    Int       @default(0)
+  summary       Json?     @db.JsonB
+  createdAt     DateTime  @default(now())
 
   transactions Transaction[]
   reviewItems  ImportReviewItem[]
@@ -141,8 +146,9 @@ model Transaction {
   id             String          @id @default(cuid())
   type           TransactionType
   amountPaise    BigInt          @db.BigInt
+  mySharePaise   BigInt?         @db.BigInt
   occurredAt     DateTime
-  accountId      String
+  accountId      String?
   toAccountId    String?
   categoryId     String?
   subcategoryId  String?
@@ -163,14 +169,14 @@ model Transaction {
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
-  account       Account        @relation("PrimaryAccountTransactions", fields: [accountId], references: [id], onDelete: Restrict)
-  toAccount     Account?       @relation("TransferTargetTransactions", fields: [toAccountId], references: [id], onDelete: Restrict)
-  category      Category?      @relation("PrimaryCategoryTransactions", fields: [categoryId], references: [id], onDelete: Restrict)
-  subcategory   Category?      @relation("SubcategoryTransactions", fields: [subcategoryId], references: [id], onDelete: Restrict)
-  trip          TripEvent?     @relation(fields: [tripId], references: [id], onDelete: SetNull)
-  paidByPerson  Person?        @relation("PaidByPersonTransactions", fields: [paidByPersonId], references: [id], onDelete: SetNull)
-  importBatch   ImportBatch?   @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
-  sharedExpense SharedExpense?
+  account      Account?           @relation("PrimaryAccountTransactions", fields: [accountId], references: [id], onDelete: Restrict)
+  toAccount    Account?           @relation("TransferTargetTransactions", fields: [toAccountId], references: [id], onDelete: Restrict)
+  category     Category?          @relation("PrimaryCategoryTransactions", fields: [categoryId], references: [id], onDelete: Restrict)
+  subcategory  Category?          @relation("SubcategoryTransactions", fields: [subcategoryId], references: [id], onDelete: Restrict)
+  trip         TripEvent?         @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  paidByPerson Person?            @relation("PaidByPersonTransactions", fields: [paidByPersonId], references: [id], onDelete: Restrict)
+  importBatch  ImportBatch?       @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  shares       TransactionShare[]
 
   @@unique([sourceFile, sourceSheet, sourceRow])
   @@index([isDeleted, occurredAt(sort: Desc)])
@@ -179,7 +185,7 @@ model Transaction {
   @@index([type, isDeleted, occurredAt(sort: Desc)])
   @@index([categoryId, isDeleted])
   @@index([tripId])
-  @@index([paidByPersonId])
+  @@index([paidByPersonId, isDeleted])
   @@index([importBatchId])
 }
 
@@ -188,65 +194,64 @@ model Person {
   name      String   @unique
   phone     String?
   notes     String?
+  isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  sharedParticipants SharedParticipant[]
-  paidTransactions   Transaction[]       @relation("PaidByPersonTransactions")
+  shares           TransactionShare[]
+  settlements      Settlement[]
+  paidTransactions Transaction[]      @relation("PaidByPersonTransactions")
+
+  @@index([isActive, name])
 }
 
-model SharedExpense {
-  id                   String           @id @default(cuid())
-  transactionId        String           @unique
-  totalPaidPaise       BigInt           @db.BigInt
-  mySharePaise         BigInt           @db.BigInt
-  othersSharePaise     BigInt           @db.BigInt
-  amountReceivedPaise  BigInt           @default(0) @db.BigInt
-  amountRemainingPaise BigInt           @db.BigInt
-  status               SettlementStatus @default(PENDING)
-  createdAt            DateTime         @default(now())
-  updatedAt            DateTime         @updatedAt
+model TransactionShare {
+  id            String   @id @default(cuid())
+  transactionId String
+  personId      String
+  amountPaise   BigInt   @db.BigInt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  transaction  Transaction         @relation(fields: [transactionId], references: [id], onDelete: Cascade)
-  participants SharedParticipant[]
-  payments     SettlementPayment[]
+  transaction Transaction            @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  person      Person                 @relation(fields: [personId], references: [id], onDelete: Restrict)
+  allocations SettlementAllocation[]
 
-  @@index([status])
+  @@unique([transactionId, personId])
+  @@index([personId])
+  @@index([transactionId])
 }
 
-model SharedParticipant {
-  id              String           @id @default(cuid())
-  sharedExpenseId String
-  personId        String
-  sharePaise      BigInt           @db.BigInt
-  receivedPaise   BigInt           @default(0) @db.BigInt
-  status          SettlementStatus @default(PENDING)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+model Settlement {
+  id          String              @id @default(cuid())
+  personId    String
+  direction   SettlementDirection
+  amountPaise BigInt              @db.BigInt
+  accountId   String
+  occurredAt  DateTime
+  note        String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
 
-  sharedExpense SharedExpense       @relation(fields: [sharedExpenseId], references: [id], onDelete: Cascade)
-  person        Person              @relation(fields: [personId], references: [id], onDelete: Restrict)
-  payments      SettlementPayment[]
+  person      Person                 @relation(fields: [personId], references: [id], onDelete: Restrict)
+  account     Account                @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  allocations SettlementAllocation[]
 
-  @@unique([sharedExpenseId, personId])
-  @@index([personId, status])
+  @@index([personId, occurredAt(sort: Desc)])
+  @@index([accountId, occurredAt(sort: Desc)])
 }
 
-model SettlementPayment {
-  id              String   @id @default(cuid())
-  sharedExpenseId String
-  participantId   String
-  accountId       String
-  amountPaise     BigInt   @db.BigInt
-  receivedAt      DateTime
-  note            String?
-  createdAt       DateTime @default(now())
+model SettlementAllocation {
+  id           String   @id @default(cuid())
+  settlementId String
+  shareId      String
+  amountPaise  BigInt   @db.BigInt
+  createdAt    DateTime @default(now())
 
-  sharedExpense SharedExpense     @relation(fields: [sharedExpenseId], references: [id], onDelete: Cascade)
-  participant   SharedParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
-  account       Account           @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  settlement Settlement       @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  share      TransactionShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
 
-  @@index([sharedExpenseId])
-  @@index([participantId])
-  @@index([accountId])
+  @@unique([settlementId, shareId])
+  @@index([shareId])
+  @@index([settlementId])
 }

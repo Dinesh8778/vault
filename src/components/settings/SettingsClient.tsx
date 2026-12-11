@@ -12,10 +12,12 @@ import { formatMonthLong, formatMonthShort } from "@/lib/date";
 import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
+import type { PersonDTO } from "@/services/people.service";
 
 export interface SettingsClientProps {
   initialAccounts: AccountWithBalanceDTO[];
   initialCategories: CategoryDTO[];
+  initialPeople: PersonDTO[];
   currentMonth: string;
   ownerInitials: string;
 }
@@ -23,11 +25,13 @@ export interface SettingsClientProps {
 export function SettingsClient({
   initialAccounts,
   initialCategories,
+  initialPeople,
   currentMonth,
   ownerInitials,
 }: SettingsClientProps) {
   const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
   const [categories, setCategories] = useState<CategoryDTO[]>(initialCategories);
+  const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
   const [kindFilter, setKindFilter] = useState<"ALL" | "EXPENSE" | "INCOME">("ALL");
 
   // Category/Subcategory Drawer state
@@ -49,10 +53,20 @@ export function SettingsClient({
   const [accError, setAccError] = useState<string | null>(null);
   const [accSaving, setAccSaving] = useState(false);
 
+  // Person Drawer state
+  const [personModalOpen, setPersonModalOpen] = useState(false);
+  const [editingPerson, setEditingPerson] = useState<PersonDTO | null>(null);
+  const [personName, setPersonName] = useState("");
+  const [personPhone, setPersonPhone] = useState("");
+  const [personNotes, setPersonNotes] = useState("");
+  const [personError, setPersonError] = useState<string | null>(null);
+  const [personSaving, setPersonSaving] = useState(false);
+
   async function refreshAll() {
-    const [accRes, catRes] = await Promise.all([
+    const [accRes, catRes, pplRes] = await Promise.all([
       fetch("/api/accounts?includeInactive=true"),
       fetch("/api/categories?includeInactive=true"),
+      fetch("/api/people?includeInactive=true"),
     ]);
     if (accRes.ok) {
       const json = (await accRes.json()) as { accounts: AccountWithBalanceDTO[] };
@@ -61,6 +75,10 @@ export function SettingsClient({
     if (catRes.ok) {
       const json = (await catRes.json()) as { categories: CategoryDTO[] };
       setCategories(json.categories);
+    }
+    if (pplRes.ok) {
+      const json = (await pplRes.json()) as { people: PersonDTO[] };
+      setPeople(json.people);
     }
   }
 
@@ -208,6 +226,69 @@ export function SettingsClient({
     await refreshAll();
   }
 
+  function openNewPerson() {
+    setEditingPerson(null);
+    setPersonName("");
+    setPersonPhone("");
+    setPersonNotes("");
+    setPersonError(null);
+    setPersonModalOpen(true);
+  }
+
+  function openEditPerson(p: PersonDTO) {
+    setEditingPerson(p);
+    setPersonName(p.name);
+    setPersonPhone(p.phone ?? "");
+    setPersonNotes(p.notes ?? "");
+    setPersonError(null);
+    setPersonModalOpen(true);
+  }
+
+  async function handleSavePerson(event: FormEvent) {
+    event.preventDefault();
+    setPersonError(null);
+    if (!personName.trim()) {
+      setPersonError("Person name is required.");
+      return;
+    }
+
+    setPersonSaving(true);
+    try {
+      const url = editingPerson ? `/api/people/${editingPerson.id}` : "/api/people";
+      const method = editingPerson ? "PATCH" : "POST";
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: personName.trim(),
+          phone: personPhone.trim() || null,
+          notes: personNotes.trim() || null,
+        }),
+      });
+      const json = (await res.json()) as { error?: { message?: string } };
+      if (!res.ok) {
+        setPersonError(json.error?.message ?? "Could not save person.");
+        return;
+      }
+
+      await refreshAll();
+      setPersonModalOpen(false);
+    } catch {
+      setPersonError("Network error while saving person.");
+    } finally {
+      setPersonSaving(false);
+    }
+  }
+
+  async function togglePersonActive(p: PersonDTO) {
+    await fetch(`/api/people/${p.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !p.isActive }),
+    });
+    await refreshAll();
+  }
+
   const filteredCategories = categories.filter((c) => {
     if (kindFilter === "ALL") return true;
     return c.kind === "BOTH" || c.kind === kindFilter;
@@ -227,77 +308,160 @@ export function SettingsClient({
           Settings
         </h1>
         <p className="font-body text-body-sm text-text-secondary">
-          Manage your accounts, categories, and subcategories used across VAULT.
+          Manage your accounts, people, categories, and subcategories used across
+          VAULT.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
-        {/* Accounts Section */}
-        <section className="lg:col-span-5 bg-surface border border-border rounded-lg p-xl flex flex-col gap-md">
-          <div className="flex items-center justify-between">
-            <div className="flex flex-col gap-xs">
-              <span className="font-label text-label-xs uppercase text-text-secondary">
-                ACCOUNTS
-              </span>
-              <Link
-                href="/accounts"
-                className="font-body text-body-sm text-primary hover:underline"
-              >
-                View full balances →
-              </Link>
-            </div>
-            <Button variant="secondary" leadingIcon="add" onClick={openNewAccount}>
-              <span>Add</span>
-            </Button>
-          </div>
-
-          <div className="divide-y divide-border">
-            {accounts.map((acc) => (
-              <div
-                key={acc.id}
-                className={`py-md flex items-center justify-between gap-md ${
-                  acc.isActive ? "" : "opacity-60"
-                }`}
-              >
-                <div className="flex flex-col min-w-0">
-                  <div className="flex items-center gap-xs">
-                    <span className="font-body text-body-md text-on-surface truncate">
-                      {acc.name}
-                    </span>
-                    {!acc.isActive ? <Badge variant="neutral">Archived</Badge> : null}
-                  </div>
-                  <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
-                    {acc.type} · Open {formatInrFromPaise(acc.openingBalancePaise)}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-xs shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openEditAccount(acc)}
-                    aria-label={`Edit ${acc.name}`}
-                    className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
-                  >
-                    <MaterialIcon name="edit" size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void toggleAccountActive(acc)}
-                    aria-label={
-                      acc.isActive ? `Archive ${acc.name}` : `Restore ${acc.name}`
-                    }
-                    className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
-                  >
-                    <MaterialIcon
-                      name={acc.isActive ? "archive" : "unarchive"}
-                      size={16}
-                    />
-                  </button>
-                </div>
+        {/* Left Column: Accounts + People */}
+        <div className="lg:col-span-5 flex flex-col gap-xl">
+          {/* Accounts Section */}
+          <section className="bg-surface border border-border rounded-lg p-xl flex flex-col gap-md">
+            <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  ACCOUNTS
+                </span>
+                <Link
+                  href="/accounts"
+                  className="font-body text-body-sm text-primary hover:underline"
+                >
+                  View full balances →
+                </Link>
               </div>
-            ))}
-          </div>
-        </section>
+              <Button variant="secondary" leadingIcon="add" onClick={openNewAccount}>
+                <span>Add</span>
+              </Button>
+            </div>
+
+            <div className="divide-y divide-border">
+              {accounts.map((acc) => (
+                <div
+                  key={acc.id}
+                  className={`py-md flex items-center justify-between gap-md ${
+                    acc.isActive ? "" : "opacity-60"
+                  }`}
+                >
+                  <div className="flex flex-col min-w-0">
+                    <div className="flex items-center gap-xs">
+                      <span className="font-body text-body-md text-on-surface truncate">
+                        {acc.name}
+                      </span>
+                      {!acc.isActive ? <Badge variant="neutral">Archived</Badge> : null}
+                    </div>
+                    <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
+                      {acc.type} · Open {formatInrFromPaise(acc.openingBalancePaise)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-xs shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditAccount(acc)}
+                      aria-label={`Edit ${acc.name}`}
+                      className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                    >
+                      <MaterialIcon name="edit" size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void toggleAccountActive(acc)}
+                      aria-label={
+                        acc.isActive ? `Archive ${acc.name}` : `Restore ${acc.name}`
+                      }
+                      className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                    >
+                      <MaterialIcon
+                        name={acc.isActive ? "archive" : "unarchive"}
+                        size={16}
+                      />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* People Section */}
+          <section className="bg-surface border border-border rounded-lg p-xl flex flex-col gap-md">
+            <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  PEOPLE
+                </span>
+                <Link
+                  href="/settlements"
+                  className="font-body text-body-sm text-primary hover:underline"
+                >
+                  View settlements →
+                </Link>
+              </div>
+              <Button variant="secondary" leadingIcon="person_add" onClick={openNewPerson}>
+                <span>Add</span>
+              </Button>
+            </div>
+
+            {people.length === 0 ? (
+              <p className="font-body text-body-sm text-text-secondary">
+                No people added yet. Add friends or contacts here or inline when
+                splitting an expense.
+              </p>
+            ) : (
+              <div className="divide-y divide-border">
+                {people.map((p) => (
+                  <div
+                    key={p.id}
+                    className={`py-md flex items-center justify-between gap-md ${
+                      p.isActive ? "" : "opacity-60"
+                    }`}
+                  >
+                    <div className="flex flex-col min-w-0">
+                      <div className="flex items-center gap-xs">
+                        <Link
+                          href={`/settlements/${p.id}`}
+                          className="font-body text-body-md text-on-surface hover:text-primary truncate"
+                        >
+                          {p.name}
+                        </Link>
+                        {!p.isActive ? <Badge variant="neutral">Archived</Badge> : null}
+                      </div>
+                      {p.phone || p.notes ? (
+                        <span className="font-body text-body-sm text-text-secondary truncate">
+                          {[p.phone, p.notes].filter(Boolean).join(" · ")}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="flex items-center gap-xs shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditPerson(p)}
+                        aria-label={`Edit ${p.name}`}
+                        className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                      >
+                        <MaterialIcon name="edit" size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void togglePersonActive(p)}
+                        aria-label={
+                          p.isActive ? `Archive ${p.name}` : `Restore ${p.name}`
+                        }
+                        className="w-9 h-9 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                      >
+                        <MaterialIcon
+                          name={p.isActive ? "archive" : "unarchive"}
+                          size={16}
+                        />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
 
         {/* Categories & Subcategories Section */}
         <section className="lg:col-span-7 bg-surface border border-border rounded-lg p-xl flex flex-col gap-lg">
@@ -542,6 +706,53 @@ export function SettingsClient({
             className="w-full min-h-[44px]"
           >
             <span>{accSaving ? "Saving…" : editingAcc ? "Save changes" : "Create account"}</span>
+          </Button>
+        </form>
+      </ResponsiveOverlay>
+
+      {/* Person Modal */}
+      <ResponsiveOverlay
+        open={personModalOpen}
+        onClose={() => setPersonModalOpen(false)}
+        title={editingPerson ? `Edit ${editingPerson.name}` : "Add Person"}
+      >
+        <form onSubmit={handleSavePerson} className="flex flex-col gap-lg" noValidate>
+          <InputField
+            label="Full name"
+            placeholder="e.g. Naveen Kumar"
+            value={personName}
+            onChange={(e) => setPersonName(e.target.value)}
+          />
+
+          <InputField
+            label="Phone (optional)"
+            placeholder="e.g. +91 ..."
+            value={personPhone}
+            onChange={(e) => setPersonPhone(e.target.value)}
+          />
+
+          <InputField
+            label="Notes (optional)"
+            placeholder="e.g. Roommate / travel group"
+            value={personNotes}
+            onChange={(e) => setPersonNotes(e.target.value)}
+          />
+
+          {personError ? (
+            <p role="alert" className="font-body text-body-sm text-negative">
+              {personError}
+            </p>
+          ) : null}
+
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={personSaving}
+            className="w-full min-h-[44px]"
+          >
+            <span>
+              {personSaving ? "Saving…" : editingPerson ? "Save changes" : "Add person"}
+            </span>
           </Button>
         </form>
       </ResponsiveOverlay>

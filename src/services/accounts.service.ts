@@ -18,6 +18,8 @@ export interface AccountWithBalanceDTO {
   expensePaise: number;
   transferInPaise: number;
   transferOutPaise: number;
+  settlementReceivedPaise: number;
+  settlementPaidPaise: number;
   balancePaise: number;
   transactionCount: number;
   currency: "INR";
@@ -42,11 +44,13 @@ export function resolveAccountIcon(slug: string, type: AccountType): string {
 }
 
 function slugifyName(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "account";
+  return (
+    name
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "account"
+  );
 }
 
 function toAccountDTO(
@@ -65,6 +69,8 @@ function toAccountDTO(
     expensePaise: paiseToSafeNumber(breakdown.expensePaise),
     transferInPaise: paiseToSafeNumber(breakdown.transferInPaise),
     transferOutPaise: paiseToSafeNumber(breakdown.transferOutPaise),
+    settlementReceivedPaise: paiseToSafeNumber(breakdown.settlementReceivedPaise),
+    settlementPaidPaise: paiseToSafeNumber(breakdown.settlementPaidPaise),
     balancePaise: paiseToSafeNumber(breakdown.balancePaise),
     transactionCount: breakdown.transactionCount,
     currency: "INR",
@@ -82,7 +88,7 @@ export async function listAccountsWithBalances(options?: {
 }> {
   const includeInactive = options?.includeInactive ?? false;
 
-  const [accounts, transactions] = await Promise.all([
+  const [accounts, transactions, settlements] = await Promise.all([
     prisma.account.findMany({
       where: includeInactive ? undefined : { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -99,11 +105,24 @@ export async function listAccountsWithBalances(options?: {
         isDeleted: true,
       },
     }),
+    prisma.settlement.findMany({
+      select: {
+        id: true,
+        accountId: true,
+        direction: true,
+        amountPaise: true,
+        occurredAt: true,
+      },
+    }),
   ]);
 
   let totalBalance = 0n;
   const result = accounts.map((account) => {
-    const breakdown = computeAccountBalanceBreakdown(account, transactions);
+    const breakdown = computeAccountBalanceBreakdown(
+      account,
+      transactions,
+      settlements
+    );
     if (account.isActive) {
       totalBalance += breakdown.balancePaise;
     }
@@ -138,11 +157,12 @@ export async function createAccount(
       type: input.type,
       subtitle: input.subtitle,
       openingBalancePaise: input.openingBalancePaise,
+      openingBalanceSet: input.openingBalancePaise !== 0n,
       sortOrder: nextSortOrder,
     },
   });
 
-  const breakdown = computeAccountBalanceBreakdown(created, []);
+  const breakdown = computeAccountBalanceBreakdown(created, [], []);
   return toAccountDTO(created, breakdown);
 }
 
@@ -155,6 +175,9 @@ export async function updateAccount(
     throw new ServiceError(404, "ACCOUNT_NOT_FOUND", "Account not found.");
   }
 
+  const openingProvided =
+    input.openingBalancePaise !== undefined ||
+    input.openingBalanceRupees !== undefined;
   const openingBalancePaise =
     input.openingBalancePaise ?? input.openingBalanceRupees ?? existing.openingBalancePaise;
 
@@ -165,27 +188,40 @@ export async function updateAccount(
       type: input.type ?? existing.type,
       subtitle: input.subtitle !== undefined ? input.subtitle : existing.subtitle,
       openingBalancePaise,
+      openingBalanceSet: openingProvided ? true : existing.openingBalanceSet,
       isActive: input.isActive !== undefined ? input.isActive : existing.isActive,
       sortOrder: input.sortOrder !== undefined ? input.sortOrder : existing.sortOrder,
     },
   });
 
-  const transactions = await prisma.transaction.findMany({
-    where: {
-      isDeleted: false,
-      OR: [{ accountId: id }, { toAccountId: id }],
-    },
-    select: {
-      id: true,
-      type: true,
-      amountPaise: true,
-      accountId: true,
-      toAccountId: true,
-      occurredAt: true,
-      isDeleted: true,
-    },
-  });
+  const [transactions, settlements] = await Promise.all([
+    prisma.transaction.findMany({
+      where: {
+        isDeleted: false,
+        OR: [{ accountId: id }, { toAccountId: id }],
+      },
+      select: {
+        id: true,
+        type: true,
+        amountPaise: true,
+        accountId: true,
+        toAccountId: true,
+        occurredAt: true,
+        isDeleted: true,
+      },
+    }),
+    prisma.settlement.findMany({
+      where: { accountId: id },
+      select: {
+        id: true,
+        accountId: true,
+        direction: true,
+        amountPaise: true,
+        occurredAt: true,
+      },
+    }),
+  ]);
 
-  const breakdown = computeAccountBalanceBreakdown(updated, transactions);
+  const breakdown = computeAccountBalanceBreakdown(updated, transactions, settlements);
   return toAccountDTO(updated, breakdown);
 }

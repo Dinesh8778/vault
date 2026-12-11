@@ -36,10 +36,9 @@ export const VAULT_NAV_ITEMS: ReadonlyArray<VaultNavItem> = [
     id: "settlements",
     label: "Settlements",
     mobileLabel: "Settle",
-    href: "#settlements",
+    href: "/settlements",
     icon: "handshake",
-    enabled: false,
-    phaseHint: "Phase 2",
+    enabled: true,
   },
   {
     id: "trips",
@@ -47,7 +46,7 @@ export const VAULT_NAV_ITEMS: ReadonlyArray<VaultNavItem> = [
     href: "#trips",
     icon: "commute",
     enabled: false,
-    phaseHint: "Phase 2",
+    phaseHint: "Phase 4",
   },
   {
     id: "settings",
