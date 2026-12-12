@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as peoplePost } from "@/app/api/people/route";
+import { POST as advancePost } from "@/app/api/advances/route";
+import { POST as advanceRepayPost } from "@/app/api/advances/repayments/route";
 import { createSessionToken } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import {
@@ -545,5 +547,144 @@ describe("Lending / Advances Tracking Inside Settlements", () => {
               (SELECT COUNT(*) FROM "TransactionShare")::text AS "shareCount"`
     );
     expect(check.rows[0]).toEqual({ advCount: "1", shareCount: "1" });
+  });
+
+  it("16. POST /api/advances and POST /api/advances/repayments accept UI amountRupees payload", async () => {
+    const prevSecret = process.env.VAULT_SESSION_SECRET;
+    process.env.VAULT_SESSION_SECRET =
+      prevSecret || "test-session-secret-minimum-32-characters-long-1234";
+    try {
+      const { token } = await createSessionToken({
+        name: "Dinesh",
+        initials: "DK",
+        secret: process.env.VAULT_SESSION_SECRET,
+        ttlSeconds: 600,
+      });
+
+      const madhan = { id: "p-madhan", name: "Madhan", isActive: true };
+      const cashRecord = {
+        id: "acc-cash",
+        name: "Cash",
+        slug: "cash",
+        type: "CASH",
+        isActive: true,
+      };
+      const phonepeRecord = {
+        id: "acc-phonepe",
+        name: "PhonePe Wallet",
+        slug: "phonepe-wallet",
+        type: "WALLET",
+        isActive: true,
+      };
+      const now = new Date("2026-12-12T12:00:00.000Z");
+
+      vi.spyOn(prisma, "$transaction").mockImplementationOnce((async (
+        cb: (tx: unknown) => Promise<unknown>
+      ) => {
+        return cb({
+          person: { findUnique: async () => madhan },
+          account: { findUnique: async () => cashRecord },
+          advance: {
+            create: async () => ({
+              id: "adv-ui-1",
+              personId: madhan.id,
+              accountId: cashRecord.id,
+              amountPaise: 20000n,
+              occurredAt: now,
+              note: "Temporary cash loan",
+              isDeleted: false,
+              deletedAt: null,
+              createdAt: now,
+              updatedAt: now,
+            }),
+          },
+        });
+      }) as never);
+
+      const advRes = await advancePost(
+        new Request("http://localhost/api/advances", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            cookie: `vault_session=${token}`,
+          },
+          body: JSON.stringify({
+            personId: madhan.id,
+            accountId: cashRecord.id,
+            amountRupees: "200",
+            occurredAt: "2026-12-12",
+            note: "Temporary cash loan",
+          }),
+        })
+      );
+      expect(advRes.status).toBe(201);
+
+      vi.spyOn(prisma, "$transaction").mockImplementationOnce((async (
+        cb: (tx: unknown) => Promise<unknown>
+      ) => {
+        return cb({
+          person: { findUnique: async () => madhan },
+          account: { findUnique: async () => phonepeRecord },
+          advance: {
+            findMany: async () => [
+              {
+                id: "adv-ui-1",
+                amountPaise: 20000n,
+                occurredAt: now,
+                createdAt: now,
+                allocations: [],
+              },
+            ],
+          },
+          advanceRepayment: {
+            create: async () => ({ id: "rep-ui-1" }),
+            findUniqueOrThrow: async () => ({
+              id: "rep-ui-1",
+              personId: madhan.id,
+              person: { name: "Madhan" },
+              accountId: phonepeRecord.id,
+              account: { name: "PhonePe Wallet" },
+              paymentMethod: "UPI",
+              amountPaise: 20000n,
+              occurredAt: now,
+              note: null,
+              createdAt: now,
+              allocations: [
+                {
+                  id: "alloc-ui-1",
+                  advanceId: "adv-ui-1",
+                  amountPaise: 20000n,
+                  advance: { id: "adv-ui-1", note: "Temporary cash loan", occurredAt: now },
+                },
+              ],
+            }),
+          },
+          advanceAllocation: { create: async () => ({ id: "alloc-ui-1" }) },
+        });
+      }) as never);
+
+      const repayRes = await advanceRepayPost(
+        new Request("http://localhost/api/advances/repayments", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            cookie: `vault_session=${token}`,
+          },
+          body: JSON.stringify({
+            personId: madhan.id,
+            accountId: phonepeRecord.id,
+            paymentMethod: "UPI",
+            amountRupees: "200",
+            occurredAt: "2026-12-12",
+            note: null,
+            allowOverpayment: false,
+          }),
+        })
+      );
+      expect(repayRes.status).toBe(201);
+    } finally {
+      if (prevSecret === undefined) delete process.env.VAULT_SESSION_SECRET;
+      else process.env.VAULT_SESSION_SECRET = prevSecret;
+    }
   });
 });

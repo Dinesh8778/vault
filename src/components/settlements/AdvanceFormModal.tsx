@@ -285,7 +285,7 @@ function AdvanceFormContent({
           body: JSON.stringify({
             personId,
             accountId: givenAccountId,
-            amountPaise: amountPaise.toString(),
+            amountRupees: amountRupees.trim(),
             occurredAt,
             note: note.trim() || null,
           }),
@@ -357,7 +357,7 @@ function AdvanceFormContent({
           personId,
           accountId: resolvedAccountId,
           paymentMethod,
-          amountPaise: amountPaise.toString(),
+          amountRupees: amountRupees.trim(),
           occurredAt,
           note: note.trim() || null,
           allowOverpayment,
