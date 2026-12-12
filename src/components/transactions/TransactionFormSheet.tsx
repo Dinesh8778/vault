@@ -608,12 +608,12 @@ function TransactionFormContent({
       </div>
 
       {/* Large INR Amount Input */}
-      <label className="flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-primary">
+      <label className="flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-strong-accent">
         <span className="font-label text-label-xs uppercase text-text-secondary">
           AMOUNT (INR)
         </span>
         <div className="flex items-baseline gap-sm">
-          <span className="font-mono text-mono-xl-mobile text-primary">₹</span>
+          <span className="font-mono text-mono-xl-mobile text-strong-accent">₹</span>
           <input
             ref={amountInputRef}
             type="text"
@@ -639,7 +639,7 @@ function TransactionFormContent({
             <select
               value={paidByPersonId}
               onChange={(e) => setPaidByPersonId(e.target.value)}
-              className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
             >
               <option value="">Select person…</option>
               {peopleList.map((p) => (
@@ -664,7 +664,7 @@ function TransactionFormContent({
                   setToAccountId(alt?.id ?? "");
                 }
               }}
-              className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
             >
               {activeAccounts.map((acc) => (
                 <option key={acc.id} value={acc.id}>
@@ -683,7 +683,7 @@ function TransactionFormContent({
             <select
               value={toAccountId}
               onChange={(e) => setToAccountId(e.target.value)}
-              className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
             >
               {activeAccounts
                 .filter((acc) => acc.id !== accountId)
@@ -703,7 +703,7 @@ function TransactionFormContent({
               type="date"
               value={occurredAt}
               onChange={(e) => setOccurredAt(e.target.value)}
-              className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+              className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
             />
           </label>
         )}
@@ -718,7 +718,7 @@ function TransactionFormContent({
             type="date"
             value={occurredAt}
             onChange={(e) => setOccurredAt(e.target.value)}
-            className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+            className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
           />
         </label>
       ) : null}
@@ -742,7 +742,7 @@ function TransactionFormContent({
                   }}
                   className={
                     selected
-                      ? "px-md py-sm rounded bg-surface-raised border border-primary text-primary font-label text-label-md min-w-[44px] min-h-[44px]"
+                      ? "px-md py-sm rounded bg-surface-raised border border-strong-accent text-strong-accent font-label text-label-md min-w-[44px] min-h-[44px]"
                       : "px-md py-sm rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md min-w-[44px] min-h-[44px] transition-colors duration-state-change"
                   }
                 >
@@ -772,7 +772,7 @@ function TransactionFormContent({
                   }
                   className={
                     selected
-                      ? "px-sm py-xs rounded-sm bg-positive-tint text-on-positive-tint border border-primary font-label text-label-md min-w-[44px] min-h-[44px]"
+                      ? "px-sm py-xs rounded-sm bg-positive-tint text-on-positive-tint border border-strong-accent font-label text-label-md min-w-[44px] min-h-[44px]"
                       : "px-sm py-xs rounded-sm bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md min-w-[44px] min-h-[44px]"
                   }
                 >
@@ -826,7 +826,7 @@ function TransactionFormContent({
                   onClick={() => setPaidByOther(false)}
                   className={
                     !paidByOther
-                      ? "py-xs rounded-sm bg-surface-hover text-primary font-label text-label-xs font-semibold min-h-[34px]"
+                      ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[34px]"
                       : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
                   }
                 >
@@ -911,7 +911,7 @@ function TransactionFormContent({
                         void handleQuickAddPerson();
                       }
                     }}
-                    className="flex-1 bg-surface border border-border rounded px-md py-xs text-body-sm text-on-surface placeholder:text-text-muted focus:border-primary focus:outline-none min-h-[38px]"
+                    className="flex-1 bg-surface border border-border rounded px-md py-xs text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[38px]"
                   />
                   <Button
                     type="button"
@@ -938,7 +938,7 @@ function TransactionFormContent({
                       placeholder={paidByOther ? "Required" : "Auto"}
                       value={customMyShareRupees}
                       onChange={(e) => setCustomMyShareRupees(e.target.value)}
-                      className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-primary focus:outline-none min-h-[38px] tabular-nums"
+                      className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[38px] tabular-nums"
                     />
                   </label>
 
@@ -965,7 +965,7 @@ function TransactionFormContent({
                                   [pid]: e.target.value,
                                 }))
                               }
-                              className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-primary focus:outline-none min-h-[38px] tabular-nums"
+                              className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[38px] tabular-nums"
                             />
                           </label>
                         );
@@ -975,7 +975,7 @@ function TransactionFormContent({
               ) : null}
 
               {splitPreview ? (
-                <div className="px-md py-sm rounded bg-surface border border-border font-mono text-mono-sm text-primary tabular-nums">
+                <div className="px-md py-sm rounded bg-surface border border-border font-mono text-mono-sm text-strong-accent tabular-nums">
                   {splitPreview.summary}
                 </div>
               ) : null}
@@ -1008,14 +1008,14 @@ function TransactionFormContent({
               placeholder="Note (e.g. Group Dinner at Highway Residency)"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-primary focus:outline-none min-h-[44px]"
+              className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
             />
             <input
               type="text"
               placeholder="Place (e.g. T. Nagar)"
               value={place}
               onChange={(e) => setPlace(e.target.value)}
-              className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-primary focus:outline-none min-h-[44px]"
+              className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
             />
             <div className="grid grid-cols-2 gap-sm">
               <input
@@ -1023,14 +1023,14 @@ function TransactionFormContent({
                 placeholder="From place"
                 value={fromPlace}
                 onChange={(e) => setFromPlace(e.target.value)}
-                className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-primary focus:outline-none min-h-[44px]"
+                className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
               />
               <input
                 type="text"
                 placeholder="To place"
                 value={toPlace}
                 onChange={(e) => setToPlace(e.target.value)}
-                className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-primary focus:outline-none min-h-[44px]"
+                className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
               />
             </div>
 
@@ -1043,7 +1043,7 @@ function TransactionFormContent({
                   aria-label="Trip or Event"
                   value={tripId}
                   onChange={(e) => setTripId(e.target.value)}
-                  className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[42px]"
+                  className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[42px]"
                 >
                   <option value="">No trip linked</option>
                   {tripsList.map((trip) => (
@@ -1060,7 +1060,7 @@ function TransactionFormContent({
                   placeholder="New trip name..."
                   value={newTripName}
                   onChange={(e) => setNewTripName(e.target.value)}
-                  className="flex-1 bg-surface border border-border rounded px-md py-xs text-body-sm text-on-surface placeholder:text-text-muted focus:border-primary focus:outline-none min-h-[38px]"
+                  className="flex-1 bg-surface border border-border rounded px-md py-xs text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[38px]"
                 />
                 <Button
                   variant="secondary"
@@ -1083,7 +1083,7 @@ function TransactionFormContent({
       ) : null}
 
       {feedback ? (
-        <p role="status" className="font-body text-body-sm text-primary text-center">
+        <p role="status" className="font-body text-body-sm text-strong-accent text-center">
           {feedback}
         </p>
       ) : null}

@@ -307,7 +307,7 @@ export function MergeReviewClient({
             <span className="font-label text-label-xs uppercase text-text-secondary block">
               AUTO-MATCHED
             </span>
-            <span className="font-mono text-mono-lg text-primary tabular-nums">
+            <span className="font-mono text-mono-lg text-strong-accent tabular-nums">
               {latestBatchSummary.matchedCount ?? 0}
             </span>
           </div>
@@ -363,7 +363,7 @@ export function MergeReviewClient({
               onClick={() => setStatusFilter(tab.key)}
               className={`px-md py-sm rounded-sm font-label text-label-sm border transition-colors ${
                 active
-                  ? "bg-primary-tint text-on-primary-tint border-primary"
+                  ? "bg-positive-tint text-on-positive-tint border-strong-accent"
                   : "bg-surface text-text-secondary border-border hover:bg-surface-hover"
               }`}
             >
@@ -384,7 +384,7 @@ export function MergeReviewClient({
 
       {visibleItems.length === 0 ? (
         <section className="bg-surface border border-border rounded-lg p-2xl text-center flex flex-col items-center gap-sm">
-          <MaterialIcon name="check_circle" size={24} className="text-primary" />
+          <MaterialIcon name="check_circle" size={24} className="text-strong-accent" />
           <p className="font-body text-body-md text-on-surface">
             No {statusFilter === "ALL" ? "" : statusFilter.toLowerCase()} merge review
             items.
@@ -458,7 +458,7 @@ export function MergeReviewClient({
 
                 {item.suggestedEnrichment?.sharePlan ? (
                   <div className="bg-surface-raised border border-border rounded-md px-md py-sm font-body text-body-sm text-text-secondary">
-                    <span className="text-primary font-semibold">Share hint:</span>{" "}
+                    <span className="text-strong-accent font-semibold">Share hint:</span>{" "}
                     Equal split with{" "}
                     {item.suggestedEnrichment.sharePlan.participantNames.join(", ")}{" "}
                     ({item.suggestedEnrichment.sharePlan.reason})
@@ -478,7 +478,7 @@ export function MergeReviewClient({
                             key={cand.transactionId}
                             className={`flex flex-wrap items-center justify-between gap-md p-md rounded-md border cursor-pointer transition-colors ${
                               checked
-                                ? "bg-surface-raised border-primary"
+                                ? "bg-surface-raised border-strong-accent"
                                 : "bg-background border-border hover:bg-surface-hover"
                             }`}
                           >
@@ -575,7 +575,7 @@ export function MergeReviewClient({
                     {item.resolvedTransactionId ? (
                       <Link
                         href={`/transactions/${item.resolvedTransactionId}`}
-                        className="text-primary hover:underline"
+                        className="text-strong-accent hover:underline"
                       >
                         View linked transaction →
                       </Link>
@@ -612,7 +612,7 @@ export function MergeReviewClient({
                   key={tx.id}
                   className={`flex items-center justify-between gap-sm p-sm rounded cursor-pointer ${
                     manualTxId === tx.id
-                      ? "bg-surface-raised border border-primary"
+                      ? "bg-surface-raised border border-strong-accent"
                       : "hover:bg-surface-hover"
                   }`}
                 >
@@ -683,7 +683,7 @@ export function MergeReviewClient({
                 onClick={() => setCreateType(t)}
                 className={`py-sm rounded-sm font-label text-label-sm border ${
                   createType === t
-                    ? "bg-primary-tint text-on-primary-tint border-primary"
+                    ? "bg-positive-tint text-on-positive-tint border-strong-accent"
                     : "bg-surface-raised text-text-secondary border-border"
                 }`}
               >

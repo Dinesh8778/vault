@@ -274,14 +274,14 @@ export function AccountsClient({
                 }`}
               >
                 <div className="flex items-center gap-md min-w-[220px]">
-                  <span className="w-11 h-11 rounded bg-surface-raised border border-border flex items-center justify-center text-primary">
+                  <span className="w-11 h-11 rounded bg-surface-raised border border-border flex items-center justify-center text-strong-accent">
                     <MaterialIcon name={account.icon} size={22} />
                   </span>
                   <div className="flex flex-col gap-xs">
                     <div className="flex items-center gap-sm">
                       <Link
                         href={`/accounts/${account.id}`}
-                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-primary"
+                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-strong-accent"
                       >
                         {account.name}
                       </Link>
@@ -307,7 +307,7 @@ export function AccountsClient({
                     <span className="font-label text-label-xs uppercase text-text-secondary">
                       INCOME
                     </span>
-                    <span className="text-primary">
+                    <span className="text-strong-accent">
                       {maskOrFormat(account.incomePaise, { showPositiveSign: true })}
                     </span>
                   </div>
@@ -341,7 +341,7 @@ export function AccountsClient({
                       onClick={() => openReconcileAccount(account)}
                       aria-label={`Reconcile ${account.name}`}
                       title="Reconcile / Adjust balance"
-                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-primary hover:bg-surface-hover"
+                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-strong-accent hover:bg-surface-hover"
                     >
                       <MaterialIcon name="balance" size={18} />
                     </button>
@@ -396,7 +396,7 @@ export function AccountsClient({
                     <Badge variant="warning">Adjustment</Badge>
                     <Link
                       href={`/accounts/${adj.accountId}`}
-                      className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md text-on-surface hover:text-primary"
+                      className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md text-on-surface hover:text-strong-accent"
                     >
                       {adj.accountName}
                     </Link>
@@ -437,7 +437,7 @@ export function AccountsClient({
               onChange={(e) =>
                 setType(e.target.value as "BANK" | "CASH" | "WALLET" | "TELECOM")
               }
-              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
             >
               <option value="BANK">Bank</option>
               <option value="CASH">Cash</option>
@@ -469,7 +469,7 @@ export function AccountsClient({
               type="checkbox"
               checked={countsAsSpendable}
               onChange={(e) => setCountsAsSpendable(e.target.checked)}
-              className="w-5 h-5 rounded border-border bg-surface-raised text-primary"
+              className="w-5 h-5 rounded border-border bg-surface-raised text-strong-accent"
             />
           </label>
 
@@ -512,7 +512,7 @@ export function AccountsClient({
                 }}
                 className={
                   adjMode === "MATCH_REAL_BALANCE"
-                    ? "py-xs rounded-sm bg-surface-hover text-primary font-label text-label-xs font-semibold min-h-[34px]"
+                    ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[34px]"
                     : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
                 }
               >
@@ -526,7 +526,7 @@ export function AccountsClient({
                 }}
                 className={
                   adjMode === "DIRECT_DELTA"
-                    ? "py-xs rounded-sm bg-surface-hover text-primary font-label text-label-xs font-semibold min-h-[34px]"
+                    ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[34px]"
                     : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
                 }
               >

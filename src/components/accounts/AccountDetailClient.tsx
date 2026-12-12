@@ -158,7 +158,7 @@ export function AccountDetailClient({
           <span className="font-label text-label-xs uppercase text-text-secondary">
             INCOME
           </span>
-          <span className="text-primary">
+          <span className="text-strong-accent">
             {formatInrFromPaise(account.incomePaise, { showPositiveSign: true })}
           </span>
         </div>
@@ -225,7 +225,7 @@ export function AccountDetailClient({
                     {item.transactionId ? (
                       <Link
                         href={`/transactions/${item.transactionId}`}
-                        className="font-body text-body-md text-on-surface hover:text-primary"
+                        className="font-body text-body-md text-on-surface hover:text-strong-accent"
                       >
                         {item.label}
                       </Link>
@@ -251,7 +251,7 @@ export function AccountDetailClient({
                     item.entryKind === "ADJUSTMENT"
                       ? "text-warning"
                       : item.signedAmountPaise >= 0
-                        ? "text-primary"
+                        ? "text-strong-accent"
                         : "text-negative"
                   }`}
                 >
@@ -279,7 +279,7 @@ export function AccountDetailClient({
               }}
               className={
                 mode === "MATCH_REAL_BALANCE"
-                  ? "py-xs rounded-sm bg-surface-hover text-primary font-label text-label-xs font-semibold min-h-[34px]"
+                  ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[34px]"
                   : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
               }
             >
@@ -293,7 +293,7 @@ export function AccountDetailClient({
               }}
               className={
                 mode === "DIRECT_DELTA"
-                  ? "py-xs rounded-sm bg-surface-hover text-primary font-label text-label-xs font-semibold min-h-[34px]"
+                  ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[34px]"
                   : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
               }
             >

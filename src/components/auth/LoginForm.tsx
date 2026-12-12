@@ -61,7 +61,7 @@ export function LoginForm({ ownerName, ownerInitials }: LoginFormProps) {
     <main className="w-full max-w-[380px] mx-auto flex flex-col gap-2xl my-auto py-3xl">
       <div className="flex flex-col gap-md">
         <div className="inline-flex items-center gap-sm text-text-secondary">
-          <MaterialIcon name="lock" size={18} className="text-primary" />
+          <MaterialIcon name="lock" size={18} className="text-strong-accent" />
           <span className="font-label text-label-xs uppercase text-text-secondary">
             {ownerName.toUpperCase()} · {ownerInitials.toUpperCase()}
           </span>
@@ -115,7 +115,7 @@ export function LoginForm({ ownerName, ownerInitials }: LoginFormProps) {
         </Button>
 
         {statusMessage ? (
-          <p role="status" className="font-body text-body-sm text-primary text-center">
+          <p role="status" className="font-body text-body-sm text-strong-accent text-center">
             {statusMessage}
           </p>
         ) : null}

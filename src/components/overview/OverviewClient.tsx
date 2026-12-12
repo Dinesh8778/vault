@@ -208,7 +208,7 @@ export function OverviewClient({
               <span className="font-label text-label-xs uppercase text-text-secondary">
                 {shortMonthName.toUpperCase()} INCOME
               </span>
-              <span className="font-mono text-mono-md text-primary tabular-nums">
+              <span className="font-mono text-mono-md text-strong-accent tabular-nums">
                 {maskOrFormat(monthSummary.incomePaise)}
               </span>
               <span className="font-body text-body-sm text-text-secondary hidden sm:inline">
@@ -272,7 +272,7 @@ export function OverviewClient({
                 <div className="flex flex-wrap items-baseline gap-md">
                   <span
                     className={`font-mono text-headline-md md:text-headline-lg tabular-nums ${
-                      safeToSpend.isShortfall ? "text-negative" : "text-primary"
+                      safeToSpend.isShortfall ? "text-negative" : "text-strong-accent"
                     }`}
                   >
                     {maskOrFormat(safeToSpend.dailySafeToSpendPaise)} / day
@@ -336,7 +336,7 @@ export function OverviewClient({
               <span className="font-label text-label-xs uppercase text-text-secondary">
                 MONEY TO COLLECT
               </span>
-              <span className="font-mono text-headline-md text-primary tabular-nums">
+              <span className="font-mono text-headline-md text-strong-accent tabular-nums">
                 {maskOrFormat(moneyToCollect.totalToCollectPaise)}
               </span>
               {moneyToCollect.totalYouOwePaise > 0 ? (
@@ -361,7 +361,7 @@ export function OverviewClient({
               <Link
                 href="/accounts"
                 prefetch={false}
-                className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-primary"
+                className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-strong-accent"
               >
                 All {accounts.length}
               </Link>
@@ -431,7 +431,7 @@ export function OverviewClient({
               <Link
                 href="/transactions"
                 prefetch={false}
-                className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-primary"
+                className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-strong-accent"
               >
                 Ledger
               </Link>
@@ -474,7 +474,7 @@ export function OverviewClient({
                               : tx.type === "TRANSFER"
                               ? "text-info"
                               : tx.type === "INCOME"
-                              ? "text-primary"
+                              ? "text-strong-accent"
                               : "text-text-secondary"
                           }
                         />
@@ -520,7 +520,7 @@ export function OverviewClient({
               <Link
                 href="/accounts"
                 prefetch={false}
-                className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-primary hover:underline"
+                className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-strong-accent hover:underline"
               >
                 Manage
               </Link>
@@ -533,7 +533,7 @@ export function OverviewClient({
                   className="py-md first:pt-0 last:pb-0 flex items-center justify-between gap-md"
                 >
                   <div className="flex items-center gap-md min-w-0">
-                    <span className="w-9 h-9 shrink-0 rounded bg-surface-raised border border-border flex items-center justify-center text-primary">
+                    <span className="w-9 h-9 shrink-0 rounded bg-surface-raised border border-border flex items-center justify-center text-strong-accent">
                       <MaterialIcon name={account.icon} size={18} />
                     </span>
                     <div className="flex flex-col min-w-0">
@@ -564,7 +564,7 @@ export function OverviewClient({
                 <span className="font-label text-label-xs uppercase text-text-secondary group-hover:text-on-surface">
                   MONEY TO COLLECT
                 </span>
-                <span className="font-mono text-headline-md text-primary tabular-nums group-hover:underline">
+                <span className="font-mono text-headline-md text-strong-accent tabular-nums group-hover:underline">
                   {maskOrFormat(moneyToCollect.totalToCollectPaise)}
                 </span>
               </div>
@@ -586,7 +586,7 @@ export function OverviewClient({
                     key={person.personId}
                     href={`/settlements/${person.personId}`}
                     prefetch={false}
-                    className="min-h-[44px] py-xs flex items-center justify-between hover:text-primary"
+                    className="min-h-[44px] py-xs flex items-center justify-between hover:text-strong-accent"
                   >
                     <span className="font-body text-body-md text-on-surface">
                       {person.name}
@@ -612,7 +612,7 @@ export function OverviewClient({
               <Link
                 href="/settlements"
                 prefetch={false}
-                className="inline-flex items-center min-h-[44px] font-label text-label-md text-primary hover:underline"
+                className="inline-flex items-center min-h-[44px] font-label text-label-md text-strong-accent hover:underline"
               >
                 Settlements →
               </Link>
@@ -628,7 +628,7 @@ export function OverviewClient({
               <Link
                 href="/transactions"
                 prefetch={false}
-                className="inline-flex items-center min-h-[44px] font-label text-label-md text-primary hover:underline"
+                className="inline-flex items-center min-h-[44px] font-label text-label-md text-strong-accent hover:underline"
               >
                 All transactions
               </Link>
@@ -733,7 +733,7 @@ function TransactionAmountText({
 
   if (tx.type === "INCOME") {
     return (
-      <span className="font-mono text-mono-sm text-primary tabular-nums shrink-0">
+      <span className="font-mono text-mono-sm text-strong-accent tabular-nums shrink-0">
         +{formatInrFromPaise(tx.amountPaise)}
       </span>
     );
@@ -808,7 +808,7 @@ function DailySpendChart({
           y1={topPad}
           x2={width - rightPad}
           y2={topPad}
-          stroke="#2A3036"
+          stroke="var(--color-border)"
           strokeDasharray="3 3"
           strokeWidth="1"
         />
@@ -817,7 +817,7 @@ function DailySpendChart({
           y1={topPad + plotHeight / 2}
           x2={width - rightPad}
           y2={topPad + plotHeight / 2}
-          stroke="#2A3036"
+          stroke="var(--color-border)"
           strokeDasharray="3 3"
           strokeWidth="1"
         />
@@ -826,14 +826,14 @@ function DailySpendChart({
           y1={topPad + plotHeight}
           x2={width - rightPad}
           y2={topPad + plotHeight}
-          stroke="#2A3036"
+          stroke="var(--color-border)"
           strokeWidth="1"
         />
 
         <text
           x="0"
           y={topPad + 4}
-          fill="#929AA3"
+          fill="var(--color-text-secondary)"
           fontFamily="JetBrains Mono"
           fontSize="11"
         >
@@ -842,7 +842,7 @@ function DailySpendChart({
         <text
           x="0"
           y={topPad + plotHeight / 2 + 4}
-          fill="#929AA3"
+          fill="var(--color-text-secondary)"
           fontFamily="JetBrains Mono"
           fontSize="11"
         >
@@ -851,7 +851,7 @@ function DailySpendChart({
         <text
           x="0"
           y={topPad + plotHeight + 4}
-          fill="#929AA3"
+          fill="var(--color-text-secondary)"
           fontFamily="JetBrains Mono"
           fontSize="11"
         >
@@ -859,16 +859,16 @@ function DailySpendChart({
         </text>
 
         {areaPath ? (
-          <path d={areaPath} fill="#C7F36B" fillOpacity="0.06" />
+          <path d={areaPath} fill="var(--color-strong-accent-icon)" fillOpacity="0.1" />
         ) : null}
         {linePath ? (
-          <path d={linePath} fill="none" stroke="#C7F36B" strokeWidth="2" />
+          <path d={linePath} fill="none" stroke="var(--color-strong-accent-icon)" strokeWidth="2" />
         ) : null}
 
         {points
           .filter((pt) => pt.amountPaise > 0)
           .map((pt) => (
-            <circle key={pt.day} cx={pt.x} cy={pt.y} r="3" fill="#C7F36B" />
+            <circle key={pt.day} cx={pt.x} cy={pt.y} r="3" fill="var(--color-strong-accent-icon)" />
           ))}
       </svg>
     </div>

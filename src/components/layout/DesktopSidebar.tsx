@@ -60,7 +60,7 @@ export function DesktopSidebar({
                   aria-current={isActive ? "page" : undefined}
                   className={
                     isActive
-                      ? "w-11 h-11 rounded bg-surface-raised border border-border text-primary flex items-center justify-center"
+                      ? "w-11 h-11 rounded bg-surface-raised border border-border text-strong-accent flex items-center justify-center"
                       : "w-11 h-11 rounded text-text-secondary hover:bg-surface-hover hover:text-on-surface flex items-center justify-center transition-colors duration-state-change"
                   }
                 >
@@ -77,7 +77,7 @@ export function DesktopSidebar({
           disabled={locking}
           aria-label="Lock VAULT"
           title="Lock VAULT"
-          className="w-11 h-11 rounded text-primary hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change"
+          className="w-11 h-11 rounded text-strong-accent hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change"
         >
           <MaterialIcon name="shield_lock" size={18} />
         </button>
@@ -191,7 +191,7 @@ function SidebarContent({
                 aria-current={isActive ? "page" : undefined}
                 className={
                   isActive
-                    ? "flex items-center gap-md px-md py-sm rounded bg-surface-raised text-primary border border-border"
+                    ? "flex items-center gap-md px-md py-sm rounded bg-surface-raised text-strong-accent border border-border"
                     : "flex items-center gap-md px-md py-sm rounded text-text-secondary hover:bg-surface-hover hover:text-on-surface transition-colors duration-state-change"
                 }
               >
@@ -206,10 +206,10 @@ function SidebarContent({
       <div className="border-t border-border pt-md px-sm flex flex-col gap-md">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-sm text-text-secondary">
-            <MaterialIcon name="shield_lock" size={16} className="text-primary" />
+            <MaterialIcon name="shield_lock" size={16} className="text-strong-accent" />
             <span className="font-label text-label-xs uppercase">PRIVATE MODE</span>
           </span>
-          <span className="font-label text-label-xs uppercase text-primary">ON</span>
+          <span className="font-label text-label-xs uppercase text-strong-accent">ON</span>
         </div>
 
         <button

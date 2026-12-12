@@ -176,7 +176,7 @@ function SettlementFormContent({
         <select
           value={personId}
           onChange={(e) => setPersonId(e.target.value)}
-          className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+          className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
         >
           <option value="">Select person…</option>
           {activePeople.map((p) => (
@@ -187,12 +187,12 @@ function SettlementFormContent({
         </select>
       </label>
 
-      <label className="flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-primary">
+      <label className="flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-strong-accent">
         <span className="font-label text-label-xs uppercase text-text-secondary">
           AMOUNT (INR)
         </span>
         <div className="flex items-baseline gap-sm">
-          <span className="font-mono text-mono-xl-mobile text-primary">₹</span>
+          <span className="font-mono text-mono-xl-mobile text-strong-accent">₹</span>
           <input
             type="text"
             inputMode="decimal"
@@ -212,7 +212,7 @@ function SettlementFormContent({
           <select
             value={accountId}
             onChange={(e) => setAccountId(e.target.value)}
-            className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+            className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
           >
             {activeAccounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -230,7 +230,7 @@ function SettlementFormContent({
             type="date"
             value={occurredAt}
             onChange={(e) => setOccurredAt(e.target.value)}
-            className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+            className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
           />
         </label>
       </div>

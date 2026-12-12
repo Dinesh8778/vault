@@ -36,7 +36,7 @@ export function AccountInteractiveCard({
       className={`bg-surface border border-border rounded-lg p-lg flex items-center justify-between gap-md hover:bg-surface-raised transition-colors duration-state-change ${className}`.trim()}
     >
       <div className="flex items-center gap-md min-w-0">
-        <span className="w-10 h-10 shrink-0 rounded bg-surface-raised border border-border flex items-center justify-center text-primary">
+        <span className="w-10 h-10 shrink-0 rounded bg-surface-raised border border-border flex items-center justify-center text-strong-accent">
           <MaterialIcon name={icon} size={20} />
         </span>
         <div className="flex flex-col min-w-0">

@@ -30,7 +30,7 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(
 
     const borderClass = error
       ? "border-negative focus:border-negative focus:ring-1 focus:ring-negative"
-      : "border-border focus:border-primary focus:ring-1 focus:ring-primary";
+      : "border-border focus:border-strong-accent focus:ring-1 focus:ring-strong-accent";
 
     const paddingLeft = leadingIcon ? "pl-2xl" : "px-md";
     const paddingRight = trailingElement ? "pr-2xl" : "pr-md";

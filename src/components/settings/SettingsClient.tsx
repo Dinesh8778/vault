@@ -373,7 +373,7 @@ export function SettingsClient({
                 </span>
                 <Link
                   href="/accounts"
-                  className="inline-flex items-center min-h-[44px] font-body text-body-sm text-primary hover:underline"
+                  className="inline-flex items-center min-h-[44px] font-body text-body-sm text-strong-accent hover:underline"
                 >
                   View full balances →
                 </Link>
@@ -443,7 +443,7 @@ export function SettingsClient({
                 </span>
                 <Link
                   href="/settlements"
-                  className="inline-flex items-center min-h-[44px] font-body text-body-sm text-primary hover:underline"
+                  className="inline-flex items-center min-h-[44px] font-body text-body-sm text-strong-accent hover:underline"
                 >
                   View settlements →
                 </Link>
@@ -471,7 +471,7 @@ export function SettingsClient({
                       <div className="flex items-center gap-xs">
                         <Link
                           href={`/settlements/${p.id}`}
-                          className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md text-on-surface hover:text-primary truncate"
+                          className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md text-on-surface hover:text-strong-accent truncate"
                         >
                           {p.name}
                         </Link>
@@ -532,7 +532,7 @@ export function SettingsClient({
             <div>
               <Link
                 href="/settings/merge-review"
-                className="inline-flex items-center gap-xs font-body text-body-sm text-primary hover:underline min-h-[44px]"
+                className="inline-flex items-center gap-xs font-body text-body-sm text-strong-accent hover:underline min-h-[44px]"
               >
                 <span>Open merge review queue</span>
                 <MaterialIcon name="arrow_forward" size={16} />
@@ -565,7 +565,7 @@ export function SettingsClient({
                 </p>
               ) : null}
               {reserveMessage ? (
-                <p role="status" className="font-body text-body-sm text-primary">
+                <p role="status" className="font-body text-body-sm text-strong-accent">
                   {reserveMessage}
                 </p>
               ) : null}
@@ -591,7 +591,7 @@ export function SettingsClient({
                     onClick={() => setKindFilter(tab)}
                     className={
                       kindFilter === tab
-                        ? "px-md py-xs min-w-[44px] min-h-[44px] rounded bg-surface-raised border border-primary text-primary font-label text-label-md"
+                        ? "px-md py-xs min-w-[44px] min-h-[44px] rounded bg-surface-raised border border-strong-accent text-strong-accent font-label text-label-md"
                         : "px-md py-xs min-w-[44px] min-h-[44px] rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md"
                     }
                   >
@@ -636,7 +636,7 @@ export function SettingsClient({
                     <button
                       type="button"
                       onClick={() => openNewSubcategory(cat)}
-                      className="px-sm py-xs min-h-[44px] shrink-0 rounded bg-surface-raised border border-border font-label text-label-xs text-primary hover:bg-surface-hover"
+                      className="px-sm py-xs min-h-[44px] shrink-0 rounded bg-surface-raised border border-border font-label text-label-xs text-strong-accent hover:bg-surface-hover"
                     >
                       + Subcategory
                     </button>
@@ -734,7 +734,7 @@ export function SettingsClient({
               onChange={(e) =>
                 setCatKind(e.target.value as "EXPENSE" | "INCOME" | "BOTH")
               }
-              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
             >
               <option value="EXPENSE">Expense</option>
               <option value="INCOME">Income</option>
@@ -782,7 +782,7 @@ export function SettingsClient({
               onChange={(e) =>
                 setAccType(e.target.value as "BANK" | "CASH" | "WALLET" | "TELECOM")
               }
-              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
             >
               <option value="BANK">Bank</option>
               <option value="CASH">Cash</option>
@@ -814,7 +814,7 @@ export function SettingsClient({
               type="checkbox"
               checked={accCountsAsSpendable}
               onChange={(e) => setAccCountsAsSpendable(e.target.checked)}
-              className="w-5 h-5 rounded border-border bg-surface-raised text-primary"
+              className="w-5 h-5 rounded border-border bg-surface-raised text-strong-accent"
             />
           </label>
 

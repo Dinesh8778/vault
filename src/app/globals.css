@@ -1,41 +1,122 @@
 @import "material-symbols/outlined.css" layer(base);
 @import "tailwindcss";
 
+:root,
+html.dark {
+  color-scheme: dark;
+  --vault-background: #0B0D0F;
+  --vault-on-background: #F1F3F2;
+  --vault-surface: #121518;
+  --vault-on-surface: #F1F3F2;
+  --vault-surface-raised: #181C20;
+  --vault-on-surface-raised: #F1F3F2;
+  --vault-surface-hover: #20252A;
+  --vault-on-surface-hover: #F1F3F2;
+  --vault-border: #2A3036;
+  --vault-text-secondary: #929AA3;
+  --vault-text-muted: #626B74;
+
+  --vault-primary: #C7F36B;
+  --vault-on-primary: #141F00;
+  --vault-primary-dark: #8EBD42;
+  --vault-on-primary-dark: #0B0D0F;
+  --vault-strong-accent: #C7F36B;
+  --vault-strong-accent-icon: #C7F36B;
+  --vault-positive-tint: #19220C;
+  --vault-on-positive-tint: #C7F36B;
+
+  --vault-negative: #F47C7C;
+  --vault-on-negative: #2A0606;
+  --vault-negative-tint: #261416;
+  --vault-on-negative-tint: #F47C7C;
+
+  --vault-warning: #F0B866;
+  --vault-on-warning: #241600;
+  --vault-warning-tint: #241C0E;
+  --vault-on-warning-tint: #F0B866;
+
+  --vault-info: #8FA8FF;
+  --vault-on-info: #081640;
+  --vault-info-tint: #141B2E;
+  --vault-on-info-tint: #8FA8FF;
+}
+
+html.light {
+  color-scheme: light;
+  --vault-background: #F5F7F4;
+  --vault-on-background: #172019;
+  --vault-surface: #FFFFFF;
+  --vault-on-surface: #172019;
+  --vault-surface-raised: #EEF1ED;
+  --vault-on-surface-raised: #172019;
+  --vault-surface-hover: #E5EAE3;
+  --vault-on-surface-hover: #172019;
+  --vault-border: #D5DDD4;
+  --vault-text-secondary: #5F6B62;
+  --vault-text-muted: #879188;
+
+  --vault-primary: #C7F36B;
+  --vault-on-primary: #172019;
+  --vault-primary-dark: #B5E258;
+  --vault-on-primary-dark: #172019;
+  --vault-strong-accent: #4F6F16;
+  --vault-strong-accent-icon: #6E9628;
+  --vault-positive-tint: #EAF4D5;
+  --vault-on-positive-tint: #3B550E;
+
+  --vault-negative: #B43E3E;
+  --vault-on-negative: #FFFFFF;
+  --vault-negative-tint: #FCECEC;
+  --vault-on-negative-tint: #A63737;
+
+  --vault-warning: #A66B12;
+  --vault-on-warning: #080808;
+  --vault-warning-tint: #FDF3E2;
+  --vault-on-warning-tint: #855209;
+
+  --vault-info: #526BB4;
+  --vault-on-info: #FFFFFF;
+  --vault-info-tint: #EBEEF8;
+  --vault-on-info-tint: #3B5296;
+}
+
 @theme inline {
-  /* Colors: VAULT Dark Editorial Palette */
-  --color-background: #0B0D0F;
-  --color-on-background: #F1F3F2;
-  --color-surface: #121518;
-  --color-on-surface: #F1F3F2;
-  --color-surface-raised: #181C20;
-  --color-on-surface-raised: #F1F3F2;
-  --color-surface-hover: #20252A;
-  --color-on-surface-hover: #F1F3F2;
-  --color-border: #2A3036;
-  --color-text-secondary: #929AA3;
-  --color-text-muted: #626B74;
+  /* Semantic Colors mapped to VAULT theme variables */
+  --color-background: var(--vault-background);
+  --color-on-background: var(--vault-on-background);
+  --color-surface: var(--vault-surface);
+  --color-on-surface: var(--vault-on-surface);
+  --color-surface-raised: var(--vault-surface-raised);
+  --color-on-surface-raised: var(--vault-on-surface-raised);
+  --color-surface-hover: var(--vault-surface-hover);
+  --color-on-surface-hover: var(--vault-on-surface-hover);
+  --color-border: var(--vault-border);
+  --color-text-secondary: var(--vault-text-secondary);
+  --color-text-muted: var(--vault-text-muted);
 
-  --color-primary: #C7F36B;
-  --color-on-primary: #141F00;
-  --color-primary-dark: #8EBD42;
-  --color-on-primary-dark: #0B0D0F;
-  --color-positive-tint: #19220C;
-  --color-on-positive-tint: #C7F36B;
+  --color-primary: var(--vault-primary);
+  --color-on-primary: var(--vault-on-primary);
+  --color-primary-dark: var(--vault-primary-dark);
+  --color-on-primary-dark: var(--vault-on-primary-dark);
+  --color-strong-accent: var(--vault-strong-accent);
+  --color-strong-accent-icon: var(--vault-strong-accent-icon);
+  --color-positive-tint: var(--vault-positive-tint);
+  --color-on-positive-tint: var(--vault-on-positive-tint);
 
-  --color-negative: #F47C7C;
-  --color-on-negative: #2A0606;
-  --color-negative-tint: #261416;
-  --color-on-negative-tint: #F47C7C;
+  --color-negative: var(--vault-negative);
+  --color-on-negative: var(--vault-on-negative);
+  --color-negative-tint: var(--vault-negative-tint);
+  --color-on-negative-tint: var(--vault-on-negative-tint);
 
-  --color-warning: #F0B866;
-  --color-on-warning: #241600;
-  --color-warning-tint: #241C0E;
-  --color-on-warning-tint: #F0B866;
+  --color-warning: var(--vault-warning);
+  --color-on-warning: var(--vault-on-warning);
+  --color-warning-tint: var(--vault-warning-tint);
+  --color-on-warning-tint: var(--vault-on-warning-tint);
 
-  --color-info: #8FA8FF;
-  --color-on-info: #081640;
-  --color-info-tint: #141B2E;
-  --color-on-info-tint: #8FA8FF;
+  --color-info: var(--vault-info);
+  --color-on-info: var(--vault-on-info);
+  --color-info-tint: var(--vault-info-tint);
+  --color-on-info-tint: var(--vault-on-info-tint);
 
   /* Font families */
   --font-display: var(--font-space-grotesk), "Space Grotesk", sans-serif;
@@ -137,14 +218,10 @@
   --transition-duration-surface-exit: 150ms;
 }
 
-:root {
-  color-scheme: dark;
-}
-
 html,
 body {
-  background-color: #0B0D0F;
-  color: #F1F3F2;
+  background-color: var(--vault-background);
+  color: var(--vault-on-background);
   overflow-x: hidden;
 }
 

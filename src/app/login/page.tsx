@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { Badge } from "@/components/ui/Badge";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { getServerSession } from "@/lib/auth/middleware";
 import { getServerEnv } from "@/lib/env";
 
@@ -22,7 +23,10 @@ export default async function LoginPage() {
             PRIVATE SYSTEM · OWNER ONLY
           </span>
         </div>
-        <Badge variant="info">PRIVATE</Badge>
+        <div className="flex items-center gap-sm">
+          <ThemeToggle variant="topbar" />
+          <Badge variant="info">PRIVATE</Badge>
+        </div>
       </header>
 
       {/* Centered quiet luxury lock block */}

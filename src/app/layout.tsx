@@ -42,11 +42,16 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B0D0F",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F5F7F4" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0D0F" },
+  ],
+  colorScheme: "dark light",
   width: "device-width",
   initialScale: 1,
 };
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('vault-theme')==='light'?'light':'dark';var d=document.documentElement;d.classList.remove('dark','light');d.classList.add(t);d.dataset.theme=t;d.style.colorScheme=t;var c=t==='light'?'#F5F7F4':'#0B0D0F';var m=document.querySelectorAll('meta[name="theme-color"]');if(!m.length){var n=document.createElement('meta');n.name='theme-color';n.content=c;document.head.appendChild(n);}else{for(var i=0;i<m.length;i++){m[i].setAttribute('content',c);}}}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -56,8 +61,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`dark ${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-primary">
         {children}
       </body>

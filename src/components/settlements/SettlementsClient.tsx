@@ -159,7 +159,7 @@ export function SettlementsClient({
               <span className="font-label text-label-xs uppercase text-text-secondary">
                 YOU ARE OWED
               </span>
-              <span className="font-mono text-headline-md text-primary tabular-nums">
+              <span className="font-mono text-headline-md text-strong-accent tabular-nums">
                 {formatInrFromPaise(summary.totalToCollectPaise)}
               </span>
             </div>
@@ -187,7 +187,7 @@ export function SettlementsClient({
                     <div className="flex items-center gap-sm">
                       <Link
                         href={`/settlements/${item.personId}`}
-                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-primary"
+                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-strong-accent"
                       >
                         {item.name}
                       </Link>
@@ -217,7 +217,7 @@ export function SettlementsClient({
                     ) : null}
                     <Link
                       href={`/settlements/${item.personId}`}
-                      className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] font-label text-label-md text-primary hover:underline px-sm"
+                      className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] font-label text-label-md text-strong-accent hover:underline px-sm"
                     >
                       View
                     </Link>
@@ -264,7 +264,7 @@ export function SettlementsClient({
                     <div className="flex flex-col gap-xs">
                       <Link
                         href={`/settlements/${item.personId}`}
-                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-primary"
+                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-strong-accent"
                       >
                         {item.name}
                       </Link>
@@ -323,7 +323,7 @@ export function SettlementsClient({
                   <div className="flex items-center gap-sm">
                     <Link
                       href={`/settlements/${s.personId}`}
-                      className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-primary"
+                      className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent"
                     >
                       {s.personName}
                     </Link>
@@ -342,7 +342,7 @@ export function SettlementsClient({
                 <div className="flex items-center gap-md">
                   <span
                     className={`font-mono text-mono-md tabular-nums ${
-                      s.direction === "RECEIVED" ? "text-primary" : "text-negative"
+                      s.direction === "RECEIVED" ? "text-strong-accent" : "text-negative"
                     }`}
                   >
                     {s.direction === "RECEIVED" ? "+" : "-"}

@@ -2,6 +2,7 @@
 
 import { Badge } from "@/components/ui/Badge";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export interface DesktopTopBarProps {
   month?: string;
@@ -61,9 +62,7 @@ export function DesktopTopBar({
         </button>
 
         <div className="flex items-center gap-sm pl-sm border-l border-border">
-          <span className="font-label text-label-xs uppercase text-text-secondary hidden lg:inline">
-            DARK
-          </span>
+          <ThemeToggle variant="topbar" />
           <div
             className="w-[34px] h-[34px] rounded bg-surface-raised border border-border flex items-center justify-center text-on-surface font-headline text-label-md"
             title="Owner profile"

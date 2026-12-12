@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { VAULT_NAV_ITEMS } from "./navigation";
 
 export interface MobileBottomNavProps {
@@ -36,7 +37,7 @@ export function MobileBottomNav({
           prefetch={false}
           aria-current={activeId === "overview" ? "page" : undefined}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] gap-xs ${
-            activeId === "overview" ? "text-primary" : "text-text-secondary"
+            activeId === "overview" ? "text-strong-accent" : "text-text-secondary"
           }`}
         >
           <MaterialIcon name="home" size={20} />
@@ -48,7 +49,7 @@ export function MobileBottomNav({
           prefetch={false}
           aria-current={activeId === "transactions" ? "page" : undefined}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] gap-xs ${
-            activeId === "transactions" ? "text-primary" : "text-text-secondary"
+            activeId === "transactions" ? "text-strong-accent" : "text-text-secondary"
           }`}
         >
           <MaterialIcon name="receipt_long" size={20} />
@@ -70,7 +71,7 @@ export function MobileBottomNav({
           prefetch={false}
           aria-current={activeId === "settlements" ? "page" : undefined}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] gap-xs ${
-            activeId === "settlements" ? "text-primary" : "text-text-secondary"
+            activeId === "settlements" ? "text-strong-accent" : "text-text-secondary"
           }`}
         >
           <MaterialIcon name="handshake" size={20} />
@@ -83,7 +84,7 @@ export function MobileBottomNav({
           aria-expanded={moreOpen}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] gap-xs ${
             moreOpen || activeId === "accounts" || activeId === "settings"
-              ? "text-primary"
+              ? "text-strong-accent"
               : "text-text-secondary"
           }`}
         >
@@ -97,7 +98,7 @@ export function MobileBottomNav({
         onClose={() => setMoreOpen(false)}
         title="More"
         headerRight={
-          <span className="font-label text-label-xs uppercase text-primary">
+          <span className="font-label text-label-xs uppercase text-strong-accent">
             PRIVATE MODE ON
           </span>
         }
@@ -118,7 +119,7 @@ export function MobileBottomNav({
                   <MaterialIcon
                     name={item.icon}
                     size={18}
-                    className={item.id === activeId ? "text-primary" : "text-text-secondary"}
+                    className={item.id === activeId ? "text-strong-accent" : "text-text-secondary"}
                   />
                   <span className="font-body text-body-sm">{item.label}</span>
                 </span>
@@ -146,6 +147,8 @@ export function MobileBottomNav({
           )}
         </div>
 
+        <ThemeToggle variant="row" />
+
         <button
           type="button"
           onClick={onLockVault}
@@ -153,7 +156,7 @@ export function MobileBottomNav({
           className="w-full p-md rounded bg-surface-raised border border-border flex items-center justify-between text-on-surface hover:bg-surface-hover min-h-[48px] transition-colors duration-state-change"
         >
           <span className="flex items-center gap-sm">
-            <MaterialIcon name="lock" size={18} className="text-primary" />
+            <MaterialIcon name="lock" size={18} className="text-strong-accent" />
             <span className="font-body text-body-sm">
               {locking ? "Locking VAULT..." : "Lock VAULT"}
             </span>

@@ -115,7 +115,7 @@ export function SettlementPersonDetailClient({
           <span className="font-label text-label-xs uppercase text-text-secondary">
             OWED TO YOU (REMAINING)
           </span>
-          <span className="font-mono text-mono-xl text-primary tabular-nums">
+          <span className="font-mono text-mono-xl text-strong-accent tabular-nums">
             {formatInrFromPaise(detail.owedToMeRemainingPaise)}
           </span>
           <span className="font-body text-body-sm text-text-secondary">
@@ -180,7 +180,7 @@ export function SettlementPersonDetailClient({
                   <div className="flex items-center gap-sm">
                     <Link
                       href={`/transactions/${share.transactionId}`}
-                      className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-primary"
+                      className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent"
                     >
                       {share.note ?? share.categoryName ?? "Shared expense"}
                     </Link>
@@ -222,7 +222,7 @@ export function SettlementPersonDetailClient({
                     <span className="font-label text-label-xs uppercase text-text-secondary">
                       Allocated
                     </span>
-                    <span className="text-primary">
+                    <span className="text-strong-accent">
                       {formatInrFromPaise(share.allocatedPaise)}
                     </span>
                   </div>
@@ -282,7 +282,7 @@ export function SettlementPersonDetailClient({
                   <div className="flex items-center gap-md">
                     <span
                       className={`font-mono text-mono-md tabular-nums ${
-                        s.direction === "RECEIVED" ? "text-primary" : "text-negative"
+                        s.direction === "RECEIVED" ? "text-strong-accent" : "text-negative"
                       }`}
                     >
                       {s.direction === "RECEIVED" ? "+" : "-"}
@@ -307,7 +307,7 @@ export function SettlementPersonDetailClient({
                       >
                         <Link
                           href={`/transactions/${a.transactionId}`}
-                          className="inline-flex items-center min-w-[44px] min-h-[44px] hover:text-primary"
+                          className="inline-flex items-center min-w-[44px] min-h-[44px] hover:text-strong-accent"
                         >
                           Allocated to {a.transactionNote ?? "Shared expense"} (
                           {formatDateFull(a.transactionDate)})

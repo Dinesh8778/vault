@@ -95,7 +95,7 @@ export function TransactionDetailClient({
             {tx.isShared ? (
               <Link
                 href="/settlements"
-                className="inline-flex items-center min-h-[44px] font-label text-label-md text-primary hover:underline"
+                className="inline-flex items-center min-h-[44px] font-label text-label-md text-strong-accent hover:underline"
               >
                 Go to Settlements →
               </Link>
@@ -193,7 +193,7 @@ export function TransactionDetailClient({
               </span>
               <span
                 className={`font-mono text-mono-xl tabular-nums ${
-                  paidByOther ? "text-warning" : "text-primary"
+                  paidByOther ? "text-warning" : "text-strong-accent"
                 }`}
               >
                 {formatInrFromPaise(
@@ -251,14 +251,14 @@ export function TransactionDetailClient({
                     <div className="flex flex-col">
                       <Link
                         href={`/settlements/${share.personId}`}
-                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-primary"
+                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent"
                       >
                         {share.personName}
                       </Link>
                       <span
                         className={`font-label text-label-xs uppercase ${
                           share.status === "SETTLED"
-                            ? "text-primary"
+                            ? "text-strong-accent"
                             : "text-warning"
                         }`}
                       >
@@ -287,7 +287,7 @@ export function TransactionDetailClient({
                       <span
                         className={
                           share.settledPaise > 0
-                            ? "text-primary"
+                            ? "text-strong-accent"
                             : "text-text-secondary"
                         }
                       >

@@ -186,7 +186,7 @@ export function TransactionsClient({
               aria-label="Account filter"
               value={accountId}
               onChange={(e) => applyFilters({ accountId: e.target.value })}
-              className="bg-surface-raised border border-border rounded px-md py-xs text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+              className="bg-surface-raised border border-border rounded px-md py-xs text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
             >
               <option value="">Account: All ({accounts.length})</option>
               {accounts.map((acc) => (
@@ -200,7 +200,7 @@ export function TransactionsClient({
               aria-label="Category filter"
               value={categoryId}
               onChange={(e) => applyFilters({ categoryId: e.target.value })}
-              className="bg-surface-raised border border-border rounded px-md py-xs text-body-sm text-on-surface focus:border-primary focus:outline-none min-h-[44px]"
+              className="bg-surface-raised border border-border rounded px-md py-xs text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
             >
               <option value="">Category: All ({categories.length})</option>
               {categories.map((cat) => (
@@ -235,7 +235,7 @@ export function TransactionsClient({
             <span className="font-label text-label-xs uppercase text-text-secondary">
               INCOME
             </span>
-            <span className="font-mono text-mono-md text-primary tabular-nums">
+            <span className="font-mono text-mono-md text-strong-accent tabular-nums">
               {formatInrFromPaise(totals.totalIncomePaise)}
             </span>
           </div>
@@ -334,7 +334,7 @@ export function TransactionsClient({
                         <td className="py-md px-md">
                           <Link
                             href={`/transactions/${tx.id}`}
-                            className="flex flex-col justify-center min-h-[44px] hover:text-primary"
+                            className="flex flex-col justify-center min-h-[44px] hover:text-strong-accent"
                           >
                             <span className="text-on-surface font-medium">
                               {primaryText}
@@ -365,7 +365,7 @@ export function TransactionsClient({
                         <td
                           className={`py-md px-md font-mono text-mono-sm text-right tabular-nums whitespace-nowrap ${
                             tx.type === "INCOME"
-                              ? "text-primary"
+                              ? "text-strong-accent"
                               : tx.type === "TRANSFER"
                               ? "text-info"
                               : "text-negative"
@@ -402,7 +402,7 @@ export function TransactionsClient({
                           <div className="inline-flex items-center gap-xs">
                             <Link
                               href={`/transactions/${tx.id}`}
-                              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-primary hover:underline"
+                              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-strong-accent hover:underline"
                             >
                               Detail
                             </Link>
@@ -464,7 +464,7 @@ export function TransactionsClient({
                                 : tx.type === "TRANSFER"
                                 ? "text-info"
                                 : tx.type === "INCOME"
-                                ? "text-primary"
+                                ? "text-strong-accent"
                                 : "text-text-secondary"
                             }
                           />
@@ -500,7 +500,7 @@ export function TransactionsClient({
                       <span
                         className={`font-mono text-mono-md tabular-nums shrink-0 ${
                           tx.type === "INCOME"
-                            ? "text-primary"
+                            ? "text-strong-accent"
                             : tx.type === "TRANSFER"
                             ? "text-info"
                             : "text-negative"
