@@ -180,16 +180,26 @@ export interface ExpensesMergeReport {
   ambiguousItems: Array<{
     sourceSheet: string;
     sourceRow: number;
+    dateIso: string;
+    amountPaise: string;
+    paymentRaw: string;
     reasonCode: string;
     reasonMessage: string;
     candidateTransactionIds: string[];
+    candidatesSummary: string;
+    rawRow: Record<string, unknown>;
   }>;
   unmatchedItems: Array<{
     sourceSheet: string;
     sourceRow: number;
+    dateIso: string;
+    amountPaise: string;
+    paymentRaw: string;
     reasonCode: string;
     reasonMessage: string;
     overlappingRowKey: string | null;
+    candidatesSummary: string;
+    rawRow: Record<string, unknown>;
   }>;
   parseErrors: Array<{
     sourceSheet: string;

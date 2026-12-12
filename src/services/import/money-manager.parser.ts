@@ -432,7 +432,8 @@ export async function parseMoneyManagerWorkbook(
     totalDataRows += 1;
 
     const extraColumns: Record<string, unknown> = {};
-    for (let c = 11; c < headers.length; c += 1) {
+    const maxCol = Math.max(headers.length - 1, row.cellCount);
+    for (let c = 11; c <= maxCol; c += 1) {
       const colVal = getCell(c);
       if (colVal !== null && colVal !== undefined && colVal !== "") {
         const headerLabel = headers[c] || `col_${c}`;

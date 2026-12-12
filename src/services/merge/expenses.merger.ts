@@ -1,6 +1,15 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { VaultTransactionType } from "@/lib/constants";
+import { formatInrFromPaise } from "@/lib/money";
 import { computeAccountBalanceBreakdown, resolvePersonalExpensePaise } from "@/services/balance";
+
+function formatCandidateRupees(paiseStr: string): string {
+  try {
+    return formatInrFromPaise(BigInt(paiseStr));
+  } catch {
+    return paiseStr;
+  }
+}
 import { ServiceError } from "@/services/errors";
 import { splitAmountEquallyInPaise } from "@/services/shared";
 import {
@@ -512,9 +521,19 @@ export async function runExpensesMerge(
       ambiguousItems.push({
         sourceSheet: decision.row.sourceSheet,
         sourceRow: decision.row.sourceRow,
+        dateIso: decision.row.dateIso,
+        amountPaise: decision.row.amountPaise.toString(),
+        paymentRaw: decision.row.paymentRaw,
         reasonCode: decision.reasonCode,
         reasonMessage: decision.reasonMessage,
         candidateTransactionIds: decision.candidates.map((c) => c.transactionId),
+        candidatesSummary: decision.candidates
+          .map(
+            (c) =>
+              `${c.transactionId} (${c.occurredAt.slice(0, 10)}, ${c.accountName ?? "External"}, ${formatCandidateRupees(c.amountPaise)}, "${c.note ?? ""}", score=${c.score})`
+          )
+          .join(" | "),
+        rawRow: decision.row.rawRow,
       });
       if (!dryRun && batchId) {
         await gateway.upsertMergeReviewItem({
@@ -533,9 +552,19 @@ export async function runExpensesMerge(
       unmatchedItems.push({
         sourceSheet: decision.row.sourceSheet,
         sourceRow: decision.row.sourceRow,
+        dateIso: decision.row.dateIso,
+        amountPaise: decision.row.amountPaise.toString(),
+        paymentRaw: decision.row.paymentRaw,
         reasonCode: decision.reasonCode,
         reasonMessage: decision.reasonMessage,
         overlappingRowKey: decision.overlappingRowKey,
+        candidatesSummary: decision.candidates
+          .map(
+            (c) =>
+              `${c.transactionId} (${c.occurredAt.slice(0, 10)}, ${c.accountName ?? "External"}, ${formatCandidateRupees(c.amountPaise)}, "${c.note ?? ""}")`
+          )
+          .join(" | "),
+        rawRow: decision.row.rawRow,
       });
       if (!dryRun && batchId) {
         await gateway.upsertMergeReviewItem({

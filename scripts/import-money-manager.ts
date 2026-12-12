@@ -9,9 +9,23 @@ import {
   runMoneyManagerImport,
 } from "../src/services/import/money-manager.importer";
 
-if (fs.existsSync(".env.local")) {
-  process.loadEnvFile(".env.local");
+function loadEnvIfUnset(filePath: string) {
+  if (!fs.existsSync(filePath)) return;
+  for (const line of fs.readFileSync(filePath, "utf8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
+    if (!process.env[key]) {
+      process.env[key] = val;
+    }
+  }
 }
+
+loadEnvIfUnset(".env.local");
+loadEnvIfUnset(".env");
 
 function printUsage() {
   console.log(`
@@ -142,10 +156,14 @@ async function main() {
         acc.openingBalancePaise !== null
           ? formatInrFromPaise(acc.openingBalancePaise)
           : "MISSING";
+      const cutoff = acc.openingBalanceDate ?? "NOT SET";
       const calc =
         acc.calculatedBalancePaise !== null
           ? formatInrFromPaise(acc.calculatedBalancePaise)
           : `N/A (net ${formatInrFromPaise(acc.ledgerNetChangePaise, { showPositiveSign: true })})`;
+      const statusFlag = acc.openingBalanceSet
+        ? acc.status
+        : "NEEDS_RECONCILIATION (missing opening balance)";
       const real =
         acc.realBalancePaise !== null
           ? formatInrFromPaise(acc.realBalancePaise)
@@ -155,7 +173,7 @@ async function main() {
           ? formatInrFromPaise(acc.discrepancyPaise, { showPositiveSign: true })
           : "N/A";
       console.log(
-        `${acc.name.padEnd(16)} | Status: ${acc.status.padEnd(23)} | Opening: ${opening} | Calc: ${calc} | Real: ${real} | Diff: ${disc}`
+        `${acc.name.padEnd(16)} | Status: ${statusFlag} | Cutoff: ${cutoff} | Opening: ${opening} | Calc: ${calc} | Real: ${real} | Diff: ${disc}`
       );
     }
     console.log("");

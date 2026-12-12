@@ -133,16 +133,16 @@ npm run import:money-manager -- --file "C:\path\to\Money Manager_11-12-26.xlsx" 
 
 VAULT treats the Money Manager workbook as the primary ledger and enriches existing transactions with travel routes, trip events, food places/items, wallet counterparty context, and clear shared-expense splits from `.\data\Expenses.xlsx` without creating duplicate entries:
 
-1. Preview matches, ambiguous candidates, and unmatched rows with `--dry-run`:
-
-```bash
-npm run merge:expenses -- --dry-run --file=./data/Expenses.xlsx
-```
-
-2. Apply enrichment against PostgreSQL (re-running is idempotent via `extra.expensesMerge.sources` and `(sourceFile, sourceSheet, sourceRow)` uniqueness):
+1. Preview matches, ambiguous candidates, and unmatched rows (defaults to dry-run, also writes `/reports/expenses-review.csv` if rows exist):
 
 ```bash
 npm run merge:expenses -- --file=./data/Expenses.xlsx
+```
+
+2. Apply enrichment against PostgreSQL with `--apply` (fails automatically if any gross total, account balance, or transaction count changes; re-running is idempotent via `extra.expensesMerge.sources`):
+
+```bash
+npm run merge:expenses -- --apply --file=./data/Expenses.xlsx
 ```
 
 3. Review any ambiguous or unmatched entries manually in Settings → **Workbook Merge Review** (`/settings/merge-review`).
