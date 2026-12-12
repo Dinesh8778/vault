@@ -412,3 +412,34 @@ export function validateSettlementAccountForMethod(params: {
     );
   }
 }
+
+export interface PersonPendingBalance {
+  receivedPaise: number;
+  paidPaise: number;
+}
+
+export function getPersonPendingPaise(
+  pendingByPerson: Record<string, PersonPendingBalance> | undefined,
+  personId: string,
+  direction: "RECEIVED" | "PAID"
+): number {
+  if (!pendingByPerson) return 0;
+  const entry = pendingByPerson[personId];
+  return direction === "RECEIVED"
+    ? entry?.receivedPaise ?? 0
+    : entry?.paidPaise ?? 0;
+}
+
+export function filterEligibleSettlementPeople<
+  T extends { id: string; isActive: boolean },
+>(
+  people: ReadonlyArray<T>,
+  pendingByPerson: Record<string, PersonPendingBalance> | undefined,
+  direction: "RECEIVED" | "PAID"
+): T[] {
+  return people.filter((person) => {
+    if (!person.isActive) return false;
+    if (!pendingByPerson) return true;
+    return getPersonPendingPaise(pendingByPerson, person.id, direction) > 0;
+  });
+}

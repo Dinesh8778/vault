@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
@@ -52,28 +52,12 @@ export function VaultShell({
   })();
   const [locking, setLocking] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddPaidForOthers, setQuickAddPaidForOthers] = useState(false);
   const [fetchedAccounts, setFetchedAccounts] = useState<AccountWithBalanceDTO[]>([]);
   const [fetchedCategories, setFetchedCategories] = useState<CategoryDTO[]>([]);
   const [fetchedPeople, setFetchedPeople] = useState<PersonDTO[]>([]);
 
-  async function handleLockVault() {
-    if (locking) return;
-    setLocking(true);
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login");
-      router.refresh();
-    } finally {
-      setLocking(false);
-    }
-  }
-
-  async function handleOpenQuickAdd() {
-    if (onQuickAddOverride) {
-      onQuickAddOverride();
-      return;
-    }
-
+  const ensureQuickAddMetadata = useCallback(async () => {
     const needsMeta =
       (!providedAccounts && fetchedAccounts.length === 0) ||
       (!providedCategories && fetchedCategories.length === 0) ||
@@ -102,7 +86,47 @@ export function VaultShell({
         // Sheet opens with available data
       }
     }
+  }, [
+    providedAccounts,
+    providedCategories,
+    providedPeople,
+    fetchedAccounts.length,
+    fetchedCategories.length,
+    fetchedPeople.length,
+  ]);
 
+  useEffect(() => {
+    function onQuickAddEvent(event: Event) {
+      const custom = event as CustomEvent<{ paidForOthers?: boolean }>;
+      setQuickAddPaidForOthers(Boolean(custom.detail?.paidForOthers));
+      void ensureQuickAddMetadata().then(() => {
+        setQuickAddOpen(true);
+      });
+    }
+    window.addEventListener("vault:quick-add", onQuickAddEvent);
+    return () => window.removeEventListener("vault:quick-add", onQuickAddEvent);
+  }, [ensureQuickAddMetadata]);
+
+  async function handleLockVault() {
+    if (locking) return;
+    setLocking(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLocking(false);
+    }
+  }
+
+  async function handleOpenQuickAdd() {
+    if (onQuickAddOverride) {
+      onQuickAddOverride();
+      return;
+    }
+
+    setQuickAddPaidForOthers(false);
+    await ensureQuickAddMetadata();
     setQuickAddOpen(true);
   }
 
@@ -148,10 +172,14 @@ export function VaultShell({
       {!onQuickAddOverride ? (
         <TransactionFormSheet
           open={quickAddOpen}
-          onClose={() => setQuickAddOpen(false)}
+          onClose={() => {
+            setQuickAddOpen(false);
+            setQuickAddPaidForOthers(false);
+          }}
           accounts={effectiveAccounts}
           categories={effectiveCategories}
           people={effectivePeople}
+          defaultPaidForOthers={quickAddPaidForOthers}
           onSaved={() => {
             if (onTransactionSaved) {
               onTransactionSaved();

@@ -6,6 +6,10 @@ import { createPersonSchema } from "@/lib/validation/people";
 import { ServiceError } from "@/services/errors";
 import { createPerson, listPeople } from "@/services/people.service";
 import { createSettlement } from "@/services/settlements.service";
+import {
+  filterEligibleSettlementPeople,
+  type PersonPendingBalance,
+} from "@/services/shared";
 
 interface MockPerson {
   id: string;
@@ -290,5 +294,43 @@ describe("Settlement people creation & validation", () => {
 
     expect(result.amountPaise).toBe(15000);
     expect(result.remainingPendingPaise).toBe(0);
+  });
+
+  it("filters eligible people strictly by positive pending balance for Received and Paid directions", () => {
+    const people = [
+      { id: "p-jp", name: "JP", isActive: true },
+      { id: "p-madhan", name: "Madhan", isActive: true },
+      { id: "p-naveen", name: "Naveen", isActive: true },
+      { id: "p-archived", name: "Old", isActive: false },
+    ];
+    const pendingByPerson: Record<string, PersonPendingBalance> = {
+      "p-jp": { receivedPaise: 13000, paidPaise: 0 },
+      "p-madhan": { receivedPaise: 0, paidPaise: 0 },
+      "p-naveen": { receivedPaise: 0, paidPaise: 45000 },
+      "p-archived": { receivedPaise: 5000, paidPaise: 5000 },
+    };
+
+    const receivedEligible = filterEligibleSettlementPeople(
+      people,
+      pendingByPerson,
+      "RECEIVED"
+    );
+    expect(receivedEligible.map((p) => p.name)).toEqual(["JP"]);
+
+    const paidEligible = filterEligibleSettlementPeople(
+      people,
+      pendingByPerson,
+      "PAID"
+    );
+    expect(paidEligible.map((p) => p.name)).toEqual(["Naveen"]);
+  });
+
+  it("creating a new person never creates a settlement", async () => {
+    mockPeopleStore();
+    const settlementCreateSpy = vi.spyOn(prisma.settlement, "create");
+
+    const created = await createPerson({ name: "Madhan", phone: null, notes: null });
+    expect(created.name).toBe("Madhan");
+    expect(settlementCreateSpy).not.toHaveBeenCalled();
   });
 });

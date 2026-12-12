@@ -9,16 +9,16 @@ import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { PersonDTO } from "@/services/people.service";
 import {
+  filterEligibleSettlementPeople,
+  getPersonPendingPaise,
   isCashSettlementAccount,
   isUpiCapableAccount,
+  type PersonPendingBalance,
 } from "@/services/shared";
 
-const ADD_NEW_PERSON_VALUE = "__add_new__";
+export type { PersonPendingBalance };
 
-export interface PersonPendingBalance {
-  receivedPaise: number;
-  paidPaise: number;
-}
+const ADD_NEW_PERSON_VALUE = "__add_new__";
 
 export interface SettlementSavedResult {
   personName: string;
@@ -39,6 +39,7 @@ export interface SettlementFormSheetProps {
   defaultDirection?: "RECEIVED" | "PAID";
   defaultAmountPaise?: number;
   onPersonCreated?: (person: PersonDTO) => void;
+  onCreateSharedExpense?: () => void;
   onSaved: (result?: SettlementSavedResult) => void;
 }
 
@@ -59,6 +60,7 @@ export function SettlementFormSheet({
   defaultDirection = "RECEIVED",
   defaultAmountPaise,
   onPersonCreated,
+  onCreateSharedExpense,
   onSaved,
 }: SettlementFormSheetProps) {
   return (
@@ -79,6 +81,7 @@ export function SettlementFormSheet({
           defaultDirection={defaultDirection}
           defaultAmountPaise={defaultAmountPaise}
           onPersonCreated={onPersonCreated}
+          onCreateSharedExpense={onCreateSharedExpense}
           onSaved={onSaved}
         />
       ) : null}
@@ -95,6 +98,7 @@ function SettlementFormContent({
   defaultDirection = "RECEIVED",
   defaultAmountPaise,
   onPersonCreated,
+  onCreateSharedExpense,
   onSaved,
 }: Omit<SettlementFormSheetProps, "open">) {
   const activeAccounts = accounts.filter((a) => a.isActive);
@@ -114,25 +118,53 @@ function SettlementFormContent({
     [addedPeople]
   );
 
-  const activePeople = peopleList.filter((p) => p.isActive);
   const cashAccount = activeAccounts.find((a) => isCashSettlementAccount(a));
   const upiAccounts = activeAccounts.filter((a) => isUpiCapableAccount(a));
 
-  const [personId, setPersonId] = useState(
-    defaultPersonId ?? activePeople[0]?.id ?? ""
-  );
   const [direction, setDirection] = useState<"RECEIVED" | "PAID">(defaultDirection);
+
+  const eligiblePeople = useMemo(
+    () =>
+      filterEligibleSettlementPeople(peopleList, pendingByPerson, direction).filter(
+        (p) => pendingByPerson !== undefined || !newlyCreatedIds.includes(p.id)
+      ),
+    [peopleList, pendingByPerson, direction, newlyCreatedIds]
+  );
+
+  const initialPersonId = (() => {
+    const initialEligible = filterEligibleSettlementPeople(
+      people,
+      pendingByPerson,
+      defaultDirection
+    );
+    if (defaultPersonId && initialEligible.some((p) => p.id === defaultPersonId)) {
+      return defaultPersonId;
+    }
+    return initialEligible[0]?.id ?? "";
+  })();
+
+  const [personId, setPersonId] = useState(initialPersonId);
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "UPI">("CASH");
   const [accountId, setAccountId] = useState(() => cashAccount?.id ?? "");
-  const [amountRupees, setAmountRupees] = useState(
-    defaultAmountPaise && defaultAmountPaise > 0
-      ? paiseToDecimalString(defaultAmountPaise)
-      : ""
-  );
+  const [amountRupees, setAmountRupees] = useState(() => {
+    if (defaultAmountPaise && defaultAmountPaise > 0) {
+      return paiseToDecimalString(defaultAmountPaise);
+    }
+    if (initialPersonId && pendingByPerson) {
+      const pending = getPersonPendingPaise(
+        pendingByPerson,
+        initialPersonId,
+        defaultDirection
+      );
+      if (pending > 0) return paiseToDecimalString(pending);
+    }
+    return "";
+  });
   const [occurredAt, setOccurredAt] = useState(getTodayDateString);
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [personCreatedNotice, setPersonCreatedNotice] = useState<string | null>(null);
 
   // Inline "+ Add new person" state
   const [showAddPerson, setShowAddPerson] = useState(false);
@@ -145,10 +177,7 @@ function SettlementFormContent({
   const selectedPendingPaise: number | null = (() => {
     if (!personId) return null;
     if (pendingByPerson) {
-      const entry = pendingByPerson[personId];
-      return direction === "RECEIVED"
-        ? entry?.receivedPaise ?? 0
-        : entry?.paidPaise ?? 0;
+      return getPersonPendingPaise(pendingByPerson, personId, direction);
     }
     if (newlyCreatedIds.includes(personId)) {
       return 0;
@@ -160,6 +189,19 @@ function SettlementFormContent({
   })();
 
   const hasZeroPendingBalance = selectedPendingPaise === 0;
+  const noEligiblePeople = eligiblePeople.length === 0;
+  const isSettlementBlocked = noEligiblePeople || !personId || hasZeroPendingBalance;
+
+  function handleOpenCreateSharedExpense() {
+    onClose();
+    if (onCreateSharedExpense) {
+      onCreateSharedExpense();
+    } else if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("vault:quick-add", { detail: { paidForOthers: true } })
+      );
+    }
+  }
 
   function openAddPersonForm() {
     setCreatePersonError(null);
@@ -177,11 +219,18 @@ function SettlementFormContent({
 
   function handlePersonSelectChange(value: string) {
     setError(null);
+    setPersonCreatedNotice(null);
     if (value === ADD_NEW_PERSON_VALUE) {
       openAddPersonForm();
       return;
     }
     setPersonId(value);
+    if (value && pendingByPerson) {
+      const pending = getPersonPendingPaise(pendingByPerson, value, direction);
+      if (pending > 0) {
+        setAmountRupees(paiseToDecimalString(pending));
+      }
+    }
   }
 
   async function handleCreatePerson() {
@@ -246,7 +295,9 @@ function SettlementFormContent({
         // Keep the newly created person in addedPeople if refresh fails
       }
 
-      setPersonId(created.id);
+      setPersonCreatedNotice(
+        "Person created. Add a shared expense first to create a pending balance."
+      );
       onPersonCreated?.(created);
       closeAddPersonForm();
     } catch {
@@ -280,10 +331,28 @@ function SettlementFormContent({
   function handleDirectionChange(nextDir: "RECEIVED" | "PAID") {
     setDirection(nextDir);
     setError(null);
+    setPersonCreatedNotice(null);
     if (paymentMethod === "CASH") {
       setAccountId(cashAccount?.id ?? "");
     } else if (!upiAccounts.some((a) => a.id === accountId)) {
       setAccountId("");
+    }
+
+    const nextEligible = filterEligibleSettlementPeople(
+      peopleList,
+      pendingByPerson,
+      nextDir
+    ).filter((p) => pendingByPerson !== undefined || !newlyCreatedIds.includes(p.id));
+
+    const keepCurrent = nextEligible.some((p) => p.id === personId);
+    const nextPersonId = keepCurrent ? personId : nextEligible[0]?.id ?? "";
+    setPersonId(nextPersonId);
+
+    if (nextPersonId && pendingByPerson) {
+      const nextPending = getPersonPendingPaise(pendingByPerson, nextPersonId, nextDir);
+      setAmountRupees(nextPending > 0 ? paiseToDecimalString(nextPending) : "");
+    } else if (!nextPersonId) {
+      setAmountRupees("");
     }
   }
 
@@ -303,12 +372,14 @@ function SettlementFormContent({
     event.preventDefault();
     setError(null);
 
-    if (!personId) {
-      setError("Select a person.");
+    if (!personId || noEligiblePeople) {
+      setError("No pending balance to settle yet.");
       return;
     }
     if (hasZeroPendingBalance) {
-      setError("This person has no pending balance yet.");
+      setError(
+        "This person has no pending balance yet. Create a shared expense before recording repayment."
+      );
       return;
     }
     if (!amountRupees.trim()) {
@@ -430,15 +501,22 @@ function SettlementFormContent({
             value={personId}
             onChange={(e) => handlePersonSelectChange(e.target.value)}
             aria-label="Person"
-            className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
+            disabled={noEligiblePeople && !showAddPerson}
+            className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] disabled:opacity-60"
           >
-            <option value="">Select person…</option>
-            {activePeople.map((p) => (
+            <option value="">
+              {noEligiblePeople
+                ? "No people with pending balance"
+                : "Select person…"}
+            </option>
+            {eligiblePeople.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
-            <option value={ADD_NEW_PERSON_VALUE}>+ Add new person</option>
+            {!noEligiblePeople ? (
+              <option value={ADD_NEW_PERSON_VALUE}>+ Add new person</option>
+            ) : null}
           </select>
         </label>
 
@@ -522,7 +600,52 @@ function SettlementFormContent({
           </div>
         ) : null}
 
-        {personId && selectedPendingPaise !== null ? (
+        {personCreatedNotice ? (
+          <div
+            role="status"
+            className="bg-surface-raised border border-strong-accent/40 rounded px-md py-sm flex flex-col gap-sm"
+          >
+            <p className="font-body text-body-sm text-on-surface">
+              {personCreatedNotice}
+            </p>
+            <div>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleOpenCreateSharedExpense}
+                className="min-h-[44px]"
+              >
+                Create shared expense
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {noEligiblePeople ? (
+          <div
+            role="status"
+            className="bg-surface-raised border border-border rounded-lg p-md flex flex-col gap-sm"
+          >
+            <p className="font-body text-body-sm text-warning">
+              No pending balance to settle yet.
+            </p>
+            <p className="font-body text-body-xs text-text-secondary">
+              {direction === "RECEIVED"
+                ? "Only people who currently owe you a pending balance appear here."
+                : "Only people you currently owe a pending balance to appear here."}
+            </p>
+            <div>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={handleOpenCreateSharedExpense}
+                className="min-h-[44px]"
+              >
+                Create shared expense
+              </Button>
+            </div>
+          </div>
+        ) : personId && selectedPendingPaise !== null ? (
           selectedPendingPaise > 0 ? (
             <p className="font-body text-body-sm text-text-secondary">
               {direction === "RECEIVED" ? "Pending balance (owed to you): " : "Pending balance (you owe): "}
@@ -531,17 +654,33 @@ function SettlementFormContent({
               </span>
             </p>
           ) : (
-            <p
+            <div
               role="status"
-              className="font-body text-body-sm text-warning bg-surface-raised border border-border rounded px-md py-sm"
+              className="bg-surface-raised border border-border rounded px-md py-sm flex flex-col gap-sm"
             >
-              This person has no pending balance yet.
-            </p>
+              <p className="font-body text-body-sm text-warning">
+                This person has no pending balance yet. Create a shared expense before recording repayment.
+              </p>
+              <div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={handleOpenCreateSharedExpense}
+                  className="min-h-[44px]"
+                >
+                  Create shared expense
+                </Button>
+              </div>
+            </div>
           )
         ) : null}
       </div>
 
-      <label className="flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-strong-accent">
+      <label
+        className={`flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-strong-accent ${
+          isSettlementBlocked ? "opacity-60" : ""
+        }`}
+      >
         <span className="font-label text-label-xs uppercase text-text-secondary">
           AMOUNT (INR)
           {selectedPendingPaise && selectedPendingPaise > 0
@@ -558,8 +697,9 @@ function SettlementFormContent({
             placeholder="0.00"
             value={amountRupees}
             onChange={(e) => setAmountRupees(e.target.value)}
+            disabled={isSettlementBlocked}
             aria-label="Settlement amount"
-            className="w-full bg-transparent border-0 p-0 font-mono text-mono-xl-mobile text-on-surface placeholder:text-text-muted focus:outline-none tabular-nums"
+            className="w-full bg-transparent border-0 p-0 font-mono text-mono-xl-mobile text-on-surface placeholder:text-text-muted focus:outline-none tabular-nums disabled:cursor-not-allowed"
           />
         </div>
       </label>
@@ -675,10 +815,16 @@ function SettlementFormContent({
         </p>
       ) : null}
 
+      {isSettlementBlocked ? (
+        <p className="font-body text-body-xs text-text-secondary">
+          Save settlement is disabled because there is no pending shared-expense balance to settle.
+        </p>
+      ) : null}
+
       <Button
         type="submit"
         variant="primary"
-        disabled={submitting || hasZeroPendingBalance}
+        disabled={submitting || isSettlementBlocked}
         className="w-full min-h-[48px]"
       >
         <span>{submitting ? "Recording…" : "Save settlement"}</span>

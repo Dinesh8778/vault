@@ -26,6 +26,7 @@ export interface TransactionFormSheetProps {
   categories: ReadonlyArray<CategoryDTO>;
   people?: ReadonlyArray<PersonDTO>;
   initialTransaction?: TransactionDTO | null;
+  defaultPaidForOthers?: boolean;
   onSaved: () => void;
 }
 
@@ -48,6 +49,7 @@ export function TransactionFormSheet({
   categories,
   people = [],
   initialTransaction = null,
+  defaultPaidForOthers = false,
   onSaved,
 }: TransactionFormSheetProps) {
   const isEditing = Boolean(initialTransaction);
@@ -65,12 +67,13 @@ export function TransactionFormSheet({
     >
       {open ? (
         <TransactionFormContent
-          key={initialTransaction?.id ?? "new"}
+          key={`${initialTransaction?.id ?? "new"}-${defaultPaidForOthers ? "shared" : "personal"}`}
           onClose={onClose}
           accounts={accounts}
           categories={categories}
           people={people}
           initialTransaction={initialTransaction}
+          defaultPaidForOthers={defaultPaidForOthers}
           onSaved={onSaved}
         />
       ) : null}
@@ -84,6 +87,7 @@ function TransactionFormContent({
   categories,
   people: initialPeople = [],
   initialTransaction = null,
+  defaultPaidForOthers = false,
   onSaved,
 }: Omit<TransactionFormSheetProps, "open">) {
   const isEditing = Boolean(initialTransaction);
@@ -142,7 +146,8 @@ function TransactionFormContent({
 
   // Payment purpose: false = "I paid" (personal expense), true = "I paid for someone else" (shared)
   const [paidForOthers, setPaidForOthers] = useState(
-    Boolean(initialTransaction?.isShared && !initialTransaction?.paidByPersonId)
+    Boolean(initialTransaction?.isShared && !initialTransaction?.paidByPersonId) ||
+      (!isEditing && defaultPaidForOthers)
   );
   const [splitMode, setSplitMode] = useState<"EQUAL" | "CUSTOM">(
     initialTransaction?.isShared && initialTransaction.shares.length > 0
