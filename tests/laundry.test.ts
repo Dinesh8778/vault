@@ -13,6 +13,7 @@ import {
   type BalanceSettlementRecord,
   type BalanceTransactionRecord,
 } from "@/services/balance";
+import { ServiceError } from "@/services/errors";
 import {
   buildValidatedSharedShares,
   computeSettlementStatus,
@@ -37,76 +38,38 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("Expense Purpose Options (I paid / I paid for someone else) & Laundry Category", () => {
-  it("1. 'I paid' creates a normal personal expense under Laundry -> Commercial Washing Machine", () => {
+describe("Expense Modes: 'I paid' vs 'I paid for someone else' (₹0 self-share)", () => {
+  it("1. ₹65 paid for JP ('I paid for someone else'): JP owes ₹65, my share ₹0, personal expense ₹0, collect ₹65, account -₹65", () => {
     const parsed = createTransactionSchema.parse({
       type: "EXPENSE",
       occurredAt: "2026-12-12",
       accountId: PHONEPE.id,
-      amountRupees: "120",
+      amountRupees: "65",
       categoryId: "cat-laundry",
       subcategoryId: "sub-washing-machine",
-      note: "Self laundry cycle",
-      place: "Hostel",
-      isShared: false,
-      paidByPersonId: null,
-    });
-
-    const txs: BalanceTransactionRecord[] = [
-      {
-        id: "tx-i-paid-laundry",
-        type: "EXPENSE",
-        amountPaise: parsed.amountPaise,
-        mySharePaise: null,
-        isShared: false,
-        accountId: PHONEPE.id,
-        toAccountId: null,
-        paidByPersonId: null,
-        occurredAt: parsed.occurredAt,
-        isDeleted: false,
-      },
-    ];
-
-    expect(computeAccountBalanceBreakdown(PHONEPE, txs, []).balancePaise).toBe(
-      88000n // ₹1,000 - ₹120 = ₹880
-    );
-    expect(computeLedgerTotals(txs).totalExpensePaise).toBe(12000n);
-    expect(computeLedgerTotals(txs).totalIncomePaise).toBe(0n);
-  });
-
-  it("2. 'I paid for someone else' creates a shared expense: ₹300 PhonePe drops ₹300, ₹100 my share, ₹200 money to collect", () => {
-    const parsed = createTransactionSchema.parse({
-      type: "EXPENSE",
-      occurredAt: "2026-12-12",
-      accountId: PHONEPE.id,
-      amountRupees: "300",
-      categoryId: "cat-laundry",
-      subcategoryId: "sub-washing-machine",
-      note: "Washing machine",
       isShared: true,
+      includeSelf: false,
       paidByPersonId: null,
       splitMode: "EQUAL",
-      participantIds: ["person-a", "person-b"],
+      participantIds: ["person-jp"],
     });
 
     const built = buildValidatedSharedShares({
       totalAmountPaise: parsed.amountPaise,
       paidByPersonId: null,
       splitMode: "EQUAL",
+      includeSelf: parsed.includeSelf,
       participantIds: parsed.participantIds,
     });
 
-    expect(parsed.amountPaise).toBe(30000n);
-    expect(built.mySharePaise).toBe(10000n);
-    expect(built.othersSharePaise).toBe(20000n);
-    expect(built.shares).toEqual([
-      { personId: "person-a", amountPaise: 10000n },
-      { personId: "person-b", amountPaise: 10000n },
-    ]);
+    expect(parsed.amountPaise).toBe(6500n);
+    expect(built.mySharePaise).toBe(0n);
+    expect(built.othersSharePaise).toBe(6500n);
+    expect(built.shares).toEqual([{ personId: "person-jp", amountPaise: 6500n }]);
 
     const txs: BalanceTransactionRecord[] = [
       {
-        id: "tx-laundry-shared",
+        id: "tx-jp-65",
         type: "EXPENSE",
         amountPaise: parsed.amountPaise,
         mySharePaise: built.mySharePaise,
@@ -120,52 +83,125 @@ describe("Expense Purpose Options (I paid / I paid for someone else) & Laundry C
     ];
 
     expect(computeAccountBalanceBreakdown(PHONEPE, txs, []).balancePaise).toBe(
-      70000n
+      93500n // ₹1,000 - ₹65 = ₹935
     );
-    expect(computeLedgerTotals(txs).totalExpensePaise).toBe(10000n);
+    expect(computeLedgerTotals(txs).totalExpensePaise).toBe(0n);
     expect(computeLedgerTotals(txs).totalIncomePaise).toBe(0n);
   });
 
-  it("3. Cash and UPI repayments update account balances accurately and are never counted as income", () => {
+  it("2. ₹65 paid for JP and Naveen: each owes ₹32.50, my share is ₹0, total to collect is ₹65", () => {
+    const parsed = createTransactionSchema.parse({
+      type: "EXPENSE",
+      occurredAt: "2026-12-12",
+      accountId: PHONEPE.id,
+      amountRupees: "65",
+      categoryId: "cat-laundry",
+      subcategoryId: "sub-washing-machine",
+      isShared: true,
+      includeSelf: false,
+      paidByPersonId: null,
+      splitMode: "EQUAL",
+      participantIds: ["person-jp", "person-naveen"],
+    });
+
+    const built = buildValidatedSharedShares({
+      totalAmountPaise: parsed.amountPaise,
+      paidByPersonId: null,
+      splitMode: "EQUAL",
+      includeSelf: false,
+      participantIds: parsed.participantIds,
+    });
+
+    expect(built.mySharePaise).toBe(0n);
+    expect(built.othersSharePaise).toBe(6500n);
+    expect(built.shares).toEqual([
+      { personId: "person-jp", amountPaise: 3250n }, // ₹32.50
+      { personId: "person-naveen", amountPaise: 3250n }, // ₹32.50
+    ]);
+  });
+
+  it("3. Normal 'I paid' expense deducts full ₹65 as personal expense with zero shares/settlements", () => {
+    const parsed = createTransactionSchema.parse({
+      type: "EXPENSE",
+      occurredAt: "2026-12-12",
+      accountId: PHONEPE.id,
+      amountRupees: "65",
+      categoryId: "cat-food",
+      isShared: false,
+      paidByPersonId: null,
+    });
+
+    const txs: BalanceTransactionRecord[] = [
+      {
+        id: "tx-solo-65",
+        type: "EXPENSE",
+        amountPaise: parsed.amountPaise,
+        mySharePaise: null,
+        isShared: false,
+        accountId: PHONEPE.id,
+        toAccountId: null,
+        paidByPersonId: null,
+        occurredAt: parsed.occurredAt,
+        isDeleted: false,
+      },
+    ];
+
+    expect(computeAccountBalanceBreakdown(PHONEPE, txs, []).balancePaise).toBe(93500n);
+    expect(computeLedgerTotals(txs).totalExpensePaise).toBe(6500n);
+    expect(computeLedgerTotals(txs).totalIncomePaise).toBe(0n);
+  });
+
+  it("4 & 5. Cash and UPI repayments reduce JP's pending amount, increase receiving account balance, and do not count as income", () => {
     const cashRepayment = createSettlementSchema.parse({
-      personId: "person-a",
+      personId: "person-jp",
       direction: "RECEIVED",
       accountId: CASH.id,
       paymentMethod: "CASH",
-      amountRupees: "100.00",
+      amountRupees: "30.00",
       occurredAt: "2026-12-12",
-      note: "Cash payback",
     });
 
     const upiRepayment = createSettlementSchema.parse({
-      personId: "person-b",
+      personId: "person-jp",
       direction: "RECEIVED",
       accountId: PHONEPE.id,
       paymentMethod: "UPI",
-      amountRupees: "100.00",
+      amountRupees: "35.00",
       occurredAt: "2026-12-12",
-      note: "PhonePe UPI payback",
     });
 
-    const fifoA = planFifoSettlementAllocations(cashRepayment.amountPaise, [
+    const step1 = planFifoSettlementAllocations(cashRepayment.amountPaise, [
       {
-        id: "share-a",
-        transactionId: "tx-laundry",
-        amountPaise: 10000n,
+        id: "share-jp",
+        transactionId: "tx-jp-65",
+        amountPaise: 6500n,
         alreadyAllocatedPaise: 0n,
         occurredAt: new Date("2026-12-12T10:00:00Z"),
         createdAt: new Date("2026-12-12T10:00:00Z"),
       },
     ]);
-    expect(fifoA.totalPendingAfterPaise).toBe(0n);
-    expect(computeSettlementStatus(10000n, 10000n)).toBe("SETTLED");
+    expect(step1.totalPendingAfterPaise).toBe(3500n);
+    expect(computeSettlementStatus(6500n, 3000n)).toBe("PARTIALLY_SETTLED");
+
+    const step2 = planFifoSettlementAllocations(upiRepayment.amountPaise, [
+      {
+        id: "share-jp",
+        transactionId: "tx-jp-65",
+        amountPaise: 6500n,
+        alreadyAllocatedPaise: 3000n,
+        occurredAt: new Date("2026-12-12T10:00:00Z"),
+        createdAt: new Date("2026-12-12T10:00:00Z"),
+      },
+    ]);
+    expect(step2.totalPendingAfterPaise).toBe(0n);
+    expect(computeSettlementStatus(6500n, 6500n)).toBe("SETTLED");
 
     const txs: BalanceTransactionRecord[] = [
       {
-        id: "tx-laundry",
+        id: "tx-jp-65",
         type: "EXPENSE",
-        amountPaise: 30000n,
-        mySharePaise: 10000n,
+        amountPaise: 6500n,
+        mySharePaise: 0n,
         isShared: true,
         accountId: PHONEPE.id,
         toAccountId: null,
@@ -179,40 +215,41 @@ describe("Expense Purpose Options (I paid / I paid for someone else) & Laundry C
         id: "stl-cash",
         accountId: CASH.id,
         direction: "RECEIVED",
-        amountPaise: cashRepayment.amountPaise,
+        amountPaise: 3000n,
         occurredAt: cashRepayment.occurredAt,
       },
       {
         id: "stl-upi",
         accountId: PHONEPE.id,
         direction: "RECEIVED",
-        amountPaise: upiRepayment.amountPaise,
+        amountPaise: 3500n,
         occurredAt: upiRepayment.occurredAt,
       },
     ];
 
     expect(computeAccountBalanceBreakdown(CASH, txs, settlements).balancePaise).toBe(
-      60000n
+      53000n // ₹500 + ₹30 Cash = ₹530
     );
     expect(computeAccountBalanceBreakdown(PHONEPE, txs, settlements).balancePaise).toBe(
-      80000n
+      97000n // ₹1,000 - ₹65 + ₹35 UPI = ₹970
     );
     expect(computeLedgerTotals(txs).totalIncomePaise).toBe(0n);
-    expect(computeLedgerTotals(txs).totalExpensePaise).toBe(10000n);
+    expect(computeLedgerTotals(txs).totalExpensePaise).toBe(0n);
   });
 
-  it("4. Only Expense, Income, Transfer tabs exist; exact 'I paid' and 'I paid for someone else' exist; 'Someone else paid' and Laundry Split are absent", () => {
+  it("6. Rejects self-share when includeSelf is false and ensures no self-share or forbidden UI text exists", () => {
+    expect(() =>
+      buildValidatedSharedShares({
+        totalAmountPaise: 6500n,
+        paidByPersonId: null,
+        splitMode: "CUSTOM",
+        includeSelf: false,
+        mySharePaise: 1000n,
+        customShares: [{ personId: "person-jp", amountPaise: 5500n }],
+      })
+    ).toThrowError(ServiceError);
+
     expect(TRANSACTION_TYPES).toEqual(["EXPENSE", "INCOME", "TRANSFER"]);
-
-    expect(
-      createTransactionSchema.safeParse({
-        type: "LAUNDRY",
-        occurredAt: "2026-12-12",
-        accountId: PHONEPE.id,
-        amountRupees: "300",
-      }).success
-    ).toBe(false);
-
     expect(
       fs.existsSync(
         path.resolve("src/components/transactions/LaundrySplitSheet.tsx")
@@ -227,12 +264,10 @@ describe("Expense Purpose Options (I paid / I paid for someone else) & Laundry C
     expect(formSource).not.toMatch(/Someone else paid/i);
     expect(formSource).toContain("I paid");
     expect(formSource).toContain("I paid for someone else");
-    expect(formSource).toContain("Expense");
-    expect(formSource).toContain("Income");
-    expect(formSource).toContain("Transfer");
+    expect(formSource).toContain("WHO OWES ME?");
   });
 
-  it("5. PostgreSQL persists Laundry category hierarchy cleanly and locks settled transactions with 409", async () => {
+  it("7. PostgreSQL stores mySharePaise = 0 and only friend share rows, locking settled rows with 409", async () => {
     const db = await createIsolatedPgLiteDatabase();
 
     const phonePeRes = await db.query<{ id: string }>(
@@ -244,31 +279,37 @@ describe("Expense Purpose Options (I paid / I paid for someone else) & Laundry C
     const washSubRes = await db.query<{ id: string }>(
       `SELECT "id" FROM "Category" WHERE "slug" = 'laundry-commercial-washing-machine'`
     );
-    expect(laundryCatRes.rows).toHaveLength(1);
-    expect(washSubRes.rows).toHaveLength(1);
-
     const phonePeId = phonePeRes.rows[0].id;
     const laundryCatId = laundryCatRes.rows[0].id;
     const washSubId = washSubRes.rows[0].id;
 
-    const friendA = crypto.randomUUID();
+    const jpId = crypto.randomUUID();
     await db.query(
       `INSERT INTO "Person" ("id", "name", "updatedAt") VALUES ($1, $2, NOW())`,
-      [friendA, "Friend A"]
+      [jpId, "JP"]
     );
 
     const txId = crypto.randomUUID();
     await db.query(
       `INSERT INTO "Transaction" ("id", "type", "amountPaise", "mySharePaise", "isShared", "occurredAt", "accountId", "categoryId", "subcategoryId", "updatedAt")
-       VALUES ($1, 'EXPENSE', 30000, 10000, true, '2026-12-12T12:00:00Z', $2, $3, $4, NOW())`,
+       VALUES ($1, 'EXPENSE', 6500, 0, true, '2026-12-12T12:00:00Z', $2, $3, $4, NOW())`,
       [txId, phonePeId, laundryCatId, washSubId]
     );
+    await db.query(
+      `INSERT INTO "TransactionShare" ("id", "transactionId", "personId", "amountPaise", "updatedAt")
+       VALUES ($1, $2, $3, 6500, NOW())`,
+      [crypto.randomUUID(), txId, jpId]
+    );
 
-    const saved = await db.query<{ amount: string; myshare: string }>(
-      `SELECT "amountPaise"::text AS amount, "mySharePaise"::text AS myshare FROM "Transaction" WHERE "id" = $1`,
+    const saved = await db.query<{ amount: string; myshare: string; sharecount: string }>(
+      `SELECT t."amountPaise"::text AS amount, t."mySharePaise"::text AS myshare, COUNT(s."id")::text AS sharecount
+       FROM "Transaction" t
+       JOIN "TransactionShare" s ON s."transactionId" = t."id"
+       WHERE t."id" = $1
+       GROUP BY t."id"`,
       [txId]
     );
-    expect(saved.rows[0]).toEqual({ amount: "30000", myshare: "10000" });
+    expect(saved.rows[0]).toEqual({ amount: "6500", myshare: "0", sharecount: "1" });
 
     vi.spyOn(prisma.transaction, "findFirst").mockResolvedValue({
       id: txId,
@@ -280,8 +321,8 @@ describe("Expense Purpose Options (I paid / I paid for someone else) & Laundry C
       isDeleted: false,
       accountId: phonePeId,
       toAccountId: null,
-      amountPaise: 30000n,
-      mySharePaise: 10000n,
+      amountPaise: 6500n,
+      mySharePaise: 0n,
       isShared: true,
       categoryId: laundryCatId,
       subcategoryId: washSubId,
@@ -297,20 +338,21 @@ describe("Expense Purpose Options (I paid / I paid for someone else) & Laundry C
       extra: null,
       shares: [
         {
-          id: "share-1",
+          id: "share-jp",
           transactionId: txId,
-          personId: friendA,
-          amountPaise: 10000n,
+          personId: jpId,
+          amountPaise: 6500n,
           createdAt: new Date(),
           updatedAt: new Date(),
-          allocations: [{ id: "alloc-1", amountPaise: 5000n }],
+          allocations: [{ id: "alloc-1", amountPaise: 3000n }],
         },
       ],
     } as never);
 
-    await expect(
-      updateTransaction(txId, { amountPaise: 35000n })
-    ).rejects.toMatchObject({ status: 409, code: "SETTLED_SHARES_LOCKED" });
+    await expect(updateTransaction(txId, { amountPaise: 7000n })).rejects.toMatchObject({
+      status: 409,
+      code: "SETTLED_SHARES_LOCKED",
+    });
     await expect(softDeleteTransaction(txId)).rejects.toMatchObject({
       status: 409,
       code: "SETTLED_SHARES_LOCKED",

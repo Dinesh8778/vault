@@ -481,6 +481,7 @@ export async function createTransaction(
       totalAmountPaise: input.amountPaise,
       paidByPersonId: input.paidByPersonId,
       splitMode: input.splitMode,
+      includeSelf: input.includeSelf,
       mySharePaise: input.mySharePaise,
       participantIds: input.participantIds,
       customShares: input.shares,
@@ -598,6 +599,7 @@ export async function updateTransaction(
 
   const modifyingSplit =
     (input.isShared !== undefined && input.isShared !== existing.isShared) ||
+    input.includeSelf !== undefined ||
     input.splitMode !== undefined ||
     input.mySharePaise !== undefined ||
     input.myShareRupees !== undefined ||
@@ -634,6 +636,8 @@ export async function updateTransaction(
       totalAmountPaise: nextAmountPaise,
       paidByPersonId: nextPaidByPersonId,
       splitMode,
+      includeSelf:
+        input.includeSelf ?? (existing.mySharePaise === 0n ? false : true),
       mySharePaise:
         input.mySharePaise ?? input.myShareRupees ?? existing.mySharePaise,
       participantIds:

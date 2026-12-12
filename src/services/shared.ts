@@ -56,12 +56,41 @@ export function splitAmountEquallyInPaise(
 }
 
 /**
+ * Splits `totalPaise` equally across `participantCount >= 1` recipients.
+ * Used when the payer is not included in the split (e.g., "I paid for someone else").
+ */
+export function splitAmountEquallyAcrossRecipients(
+  totalPaise: bigint,
+  recipientCount: number
+): bigint[] {
+  if (totalPaise <= 0n) {
+    throw new ServiceError(
+      400,
+      "INVALID_SPLIT_TOTAL",
+      "Shared expense total must be greater than ₹0.00."
+    );
+  }
+  if (!Number.isInteger(recipientCount) || recipientCount < 1) {
+    throw new ServiceError(
+      400,
+      "PARTICIPANTS_REQUIRED",
+      "Select at least one person who owes this expense."
+    );
+  }
+  if (recipientCount === 1) {
+    return [totalPaise];
+  }
+  return splitAmountEquallyInPaise(totalPaise, recipientCount);
+}
+
+/**
  * Validates and builds exact integer-paise share records for a shared expense.
  */
 export function buildValidatedSharedShares(params: {
   totalAmountPaise: bigint;
   paidByPersonId: string | null;
   splitMode: "EQUAL" | "CUSTOM";
+  includeSelf?: boolean;
   mySharePaise?: bigint | null;
   participantIds?: ReadonlyArray<string>;
   customShares?: ReadonlyArray<{ personId: string; amountPaise: bigint }>;
@@ -74,6 +103,7 @@ export function buildValidatedSharedShares(params: {
     totalAmountPaise,
     paidByPersonId,
     splitMode,
+    includeSelf = true,
     mySharePaise: rawMyShare,
     participantIds = [],
     customShares = [],
@@ -151,6 +181,19 @@ export function buildValidatedSharedShares(params: {
       );
     }
 
+    if (!includeSelf) {
+      const parts = splitAmountEquallyAcrossRecipients(
+        totalAmountPaise,
+        uniquePeople.length
+      );
+      const shares = uniquePeople.map((personId, idx) => ({
+        personId,
+        amountPaise: parts[idx],
+      }));
+      const othersSharePaise = sumPaise(shares.map((s) => s.amountPaise));
+      return { mySharePaise: 0n, othersSharePaise, shares };
+    }
+
     const parts = splitAmountEquallyInPaise(totalAmountPaise, uniquePeople.length + 1);
     const mySharePaise = parts[0];
     const shares = uniquePeople.map((personId, idx) => ({
@@ -196,10 +239,18 @@ export function buildValidatedSharedShares(params: {
   }
 
   const othersSharePaise = sumPaise(normalizedShares.map((s) => s.amountPaise));
-  const mySharePaise =
-    rawMyShare !== undefined && rawMyShare !== null
-      ? rawMyShare
-      : totalAmountPaise - othersSharePaise;
+  if (!includeSelf && rawMyShare !== undefined && rawMyShare !== null && rawMyShare > 0n) {
+    throw new ServiceError(
+      400,
+      "SELF_SHARE_FORBIDDEN",
+      "Personal share must be ₹0.00 when paying purely for someone else."
+    );
+  }
+  const mySharePaise = !includeSelf
+    ? 0n
+    : rawMyShare !== undefined && rawMyShare !== null
+    ? rawMyShare
+    : totalAmountPaise - othersSharePaise;
 
   if (mySharePaise < 0n) {
     throw new ServiceError(

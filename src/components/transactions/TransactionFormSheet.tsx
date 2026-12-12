@@ -13,7 +13,10 @@ import {
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
-import { splitAmountEquallyInPaise } from "@/services/shared";
+import {
+  splitAmountEquallyAcrossRecipients,
+  splitAmountEquallyInPaise,
+} from "@/services/shared";
 import type { TransactionDTO } from "@/services/transactions.service";
 
 export interface TransactionFormSheetProps {
@@ -287,7 +290,15 @@ function TransactionFormContent({
     }
   }
 
-  // Live split preview when "I paid for someone else" is selected
+  // Live split preview when "I paid for someone else" is selected (myShare = ₹0, full amount owed by others)
+  const editingIncludesSelf = Boolean(
+    isEditing &&
+      initialTransaction?.isShared &&
+      !initialTransaction.paidByPersonId &&
+      initialTransaction.mySharePaise !== null &&
+      initialTransaction.mySharePaise > 0
+  );
+
   const splitPreview = (() => {
     if (type !== "EXPENSE" || !paidForOthers) return null;
     try {
@@ -296,18 +307,37 @@ function TransactionFormContent({
 
       if (splitMode === "EQUAL") {
         if (selectedParticipantIds.length === 0) return null;
-        const count = selectedParticipantIds.length + 1;
-        const parts = splitAmountEquallyInPaise(totalPaise, count);
-        const myShare = parts[0];
-        const others = totalPaise - myShare;
+        if (editingIncludesSelf) {
+          const count = selectedParticipantIds.length + 1;
+          const parts = splitAmountEquallyInPaise(totalPaise, count);
+          const myShare = parts[0];
+          const others = totalPaise - myShare;
+          const friendShares = selectedParticipantIds.map((pid, idx) => ({
+            personId: pid,
+            name: peopleList.find((p) => p.id === pid)?.name ?? "Friend",
+            amountPaise: parts[idx + 1],
+          }));
+          return {
+            totalPaise,
+            mySharePaise: myShare,
+            othersSharePaise: others,
+            friendShares,
+          };
+        }
+
+        const parts = splitAmountEquallyAcrossRecipients(
+          totalPaise,
+          selectedParticipantIds.length
+        );
         const friendShares = selectedParticipantIds.map((pid, idx) => ({
           personId: pid,
           name: peopleList.find((p) => p.id === pid)?.name ?? "Friend",
-          amountPaise: parts[idx + 1],
+          amountPaise: parts[idx],
         }));
         return {
-          mySharePaise: myShare,
-          othersSharePaise: others,
+          totalPaise,
+          mySharePaise: 0n,
+          othersSharePaise: totalPaise,
           friendShares,
         };
       }
@@ -322,11 +352,13 @@ function TransactionFormContent({
           amountPaise: share,
         };
       });
-      const myShare =
-        customMyShareRupees.trim().length > 0
-          ? parseRupeesToPaise(customMyShareRupees.trim())
-          : totalPaise - othersSum;
+      const myShare = !editingIncludesSelf
+        ? 0n
+        : customMyShareRupees.trim().length > 0
+        ? parseRupeesToPaise(customMyShareRupees.trim())
+        : totalPaise - othersSum;
       return {
+        totalPaise,
         mySharePaise: myShare,
         othersSharePaise: othersSum,
         friendShares,
@@ -382,14 +414,17 @@ function TransactionFormContent({
         : isSharedExpense
         ? {
             isShared: true,
+            includeSelf: editingIncludesSelf,
             paidByPersonId: null,
             splitMode,
             ...(splitMode === "EQUAL"
               ? { participantIds: selectedParticipantIds }
               : {
-                  ...(customMyShareRupees.trim()
-                    ? { myShareRupees: customMyShareRupees.trim() }
-                    : {}),
+                  ...(editingIncludesSelf
+                    ? customMyShareRupees.trim()
+                      ? { myShareRupees: customMyShareRupees.trim() }
+                      : {}
+                    : { myShareRupees: "0" }),
                   shares: selectedParticipantIds.map((pid) => ({
                     personId: pid,
                     amountRupees: customSharesRupees[pid]?.trim() || "0",
@@ -770,7 +805,7 @@ function TransactionFormContent({
           {/* People Selection */}
           <div className="flex flex-col gap-xs">
             <span className="font-label text-label-xs uppercase text-text-secondary">
-              PEOPLE INVOLVED
+              WHO OWES ME?
             </span>
 
             <div className="flex flex-wrap gap-xs">
@@ -797,7 +832,7 @@ function TransactionFormContent({
             <div className="flex items-center gap-xs pt-xs">
               <input
                 type="text"
-                placeholder="Quick add person (e.g. Friend A)"
+                placeholder="Add new person (e.g. JP)"
                 aria-label="Quick add person"
                 value={newPersonName}
                 onChange={(e) => setNewPersonName(e.target.value)}
@@ -824,20 +859,22 @@ function TransactionFormContent({
           {/* Custom Split Inputs */}
           {splitMode === "CUSTOM" ? (
             <div className="flex flex-col gap-sm pt-xs">
-              <label className="flex items-center justify-between gap-md">
-                <span className="font-body text-body-sm text-on-surface">
-                  My share (₹)
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="Auto"
-                  aria-label="My share (₹)"
-                  value={customMyShareRupees}
-                  onChange={(e) => setCustomMyShareRupees(e.target.value)}
-                  className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] tabular-nums"
-                />
-              </label>
+              {editingIncludesSelf ? (
+                <label className="flex items-center justify-between gap-md">
+                  <span className="font-body text-body-sm text-on-surface">
+                    My share (₹)
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Auto"
+                    aria-label="My share (₹)"
+                    value={customMyShareRupees}
+                    onChange={(e) => setCustomMyShareRupees(e.target.value)}
+                    className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] tabular-nums"
+                  />
+                </label>
+              ) : null}
 
               {selectedParticipantIds.map((pid) => {
                 const person = peopleList.find((p) => p.id === pid);
@@ -870,9 +907,9 @@ function TransactionFormContent({
             </div>
           ) : null}
 
-          {/* Share & Amount-to-Collect Summary */}
+          {/* Share & Summary Strip (TOTAL PAID / TO COLLECT / PERSONAL EXPENSE) */}
           {splitPreview ? (
-            <div className="rounded bg-surface border border-border p-md flex flex-col gap-xs">
+            <div className="rounded bg-surface border border-border p-md flex flex-col gap-sm">
               {splitMode === "EQUAL" && splitPreview.friendShares.length > 0 ? (
                 <div className="flex flex-col gap-xs pb-xs border-b border-border">
                   {splitPreview.friendShares.map((f) => (
@@ -880,20 +917,39 @@ function TransactionFormContent({
                       key={f.personId}
                       className="flex items-center justify-between text-body-sm"
                     >
-                      <span className="text-text-secondary">{f.name} owes</span>
-                      <span className="font-mono text-mono-sm text-on-surface tabular-nums">
+                      <span className="text-on-surface">{f.name} owes</span>
+                      <span className="font-mono text-mono-sm text-strong-accent tabular-nums">
                         {formatInrFromPaise(f.amountPaise)}
                       </span>
                     </div>
                   ))}
                 </div>
               ) : null}
-              <div className="flex flex-wrap items-center justify-between gap-xs font-mono text-mono-sm text-strong-accent tabular-nums">
-                <span>My share: {formatInrFromPaise(splitPreview.mySharePaise)}</span>
-                <span>
-                  Amount to collect:{" "}
-                  {formatInrFromPaise(splitPreview.othersSharePaise)}
-                </span>
+              <div className="grid grid-cols-3 gap-sm">
+                <div className="flex flex-col gap-xs">
+                  <span className="font-label text-label-xs uppercase text-text-secondary">
+                    TOTAL PAID
+                  </span>
+                  <span className="font-mono text-mono-sm text-on-surface tabular-nums">
+                    {formatInrFromPaise(splitPreview.totalPaise)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-xs">
+                  <span className="font-label text-label-xs uppercase text-text-secondary">
+                    TO COLLECT
+                  </span>
+                  <span className="font-mono text-mono-sm text-strong-accent tabular-nums">
+                    {formatInrFromPaise(splitPreview.othersSharePaise)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-xs">
+                  <span className="font-label text-label-xs uppercase text-text-secondary">
+                    PERSONAL EXPENSE
+                  </span>
+                  <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
+                    {formatInrFromPaise(splitPreview.mySharePaise)}
+                  </span>
+                </div>
               </div>
             </div>
           ) : null}
