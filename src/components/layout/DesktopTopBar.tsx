@@ -24,7 +24,7 @@ export function DesktopTopBar({
   locking = false,
 }: DesktopTopBarProps) {
   return (
-    <header className="hidden md:flex h-[64px] border-b border-border bg-background px-xl items-center justify-between gap-lg sticky top-0 z-20">
+    <header className="hidden md:flex shrink-0 h-[64px] border-b border-border bg-background px-xl items-center justify-between gap-lg sticky top-0 z-20">
       <div className="flex items-center gap-md">
         {onMonthChange && month ? (
           <label className="relative inline-flex items-center gap-sm bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface hover:bg-surface-raised transition-colors duration-state-change cursor-pointer min-h-[44px]">

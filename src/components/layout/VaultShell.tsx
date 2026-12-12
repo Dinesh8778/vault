@@ -113,14 +113,17 @@ export function VaultShell({
   const effectivePeople = providedPeople ?? fetchedPeople;
 
   return (
-    <div className="min-h-screen flex bg-background text-on-background">
+    <div className="min-h-[100dvh] md:h-[100dvh] md:overflow-hidden flex bg-background text-on-background">
       <DesktopSidebar
         activeId={resolvedActiveNavId}
         onLockVault={handleLockVault}
         locking={locking}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 pb-[84px] md:pb-0">
+      <div
+        data-main-scroll="true"
+        className="flex-1 flex flex-col min-w-0 md:ml-[68px] lg:ml-sidebar md:h-[100dvh] md:overflow-y-auto pb-[84px] md:pb-0"
+      >
         <DesktopTopBar
           month={month}
           monthLabel={monthLabel}

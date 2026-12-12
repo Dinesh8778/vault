@@ -23,7 +23,7 @@ export function DesktopSidebar({
       {/* Tablet compact 68px icon rail (768px-1023px) */}
       <aside
         aria-label="Tablet navigation rail"
-        className="hidden md:flex lg:hidden w-[68px] shrink-0 bg-surface border-r border-border py-lg flex-col items-center justify-between min-h-screen sticky top-0 h-screen"
+        className="hidden md:flex lg:hidden fixed top-0 bottom-0 left-0 z-30 h-[100dvh] w-[68px] bg-surface border-r border-border py-lg flex-col items-center justify-between overflow-y-auto"
       >
         <div className="flex flex-col items-center gap-lg">
           <Link
@@ -106,7 +106,7 @@ export function DesktopSidebar({
             onClick={() => setDrawerOpen(false)}
             className="fixed inset-0 bg-background/80"
           />
-          <aside className="relative z-10 w-sidebar bg-surface border-r border-border flex flex-col justify-between p-lg min-h-screen">
+          <aside className="relative z-10 w-sidebar h-[100dvh] bg-surface border-r border-border flex flex-col justify-between p-lg overflow-y-auto">
             <SidebarContent
               activeId={activeId}
               onLockVault={onLockVault}
@@ -118,7 +118,7 @@ export function DesktopSidebar({
       ) : null}
 
       {/* Desktop fixed 240px sidebar (>= 1024px) */}
-      <aside className="hidden lg:flex w-sidebar shrink-0 bg-surface border-r border-border flex-col justify-between p-lg min-h-screen sticky top-0 h-screen">
+      <aside className="hidden lg:flex fixed top-0 bottom-0 left-0 z-30 w-sidebar h-[100dvh] bg-surface border-r border-border flex-col justify-between p-lg overflow-y-auto">
         <SidebarContent
           activeId={activeId}
           onLockVault={onLockVault}
@@ -142,7 +142,7 @@ function SidebarContent({
 }) {
   return (
     <>
-      <div className="flex flex-col gap-xl">
+      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-xl">
         <div className="px-sm pt-xs flex items-start justify-between gap-sm">
           <Link
             href="/"
@@ -218,7 +218,7 @@ function SidebarContent({
         </nav>
       </div>
 
-      <div className="border-t border-border pt-md px-sm flex flex-col gap-md">
+      <div className="shrink-0 border-t border-border pt-md px-sm flex flex-col gap-md">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-sm text-text-secondary">
             <MaterialIcon name="shield_lock" size={16} className="text-strong-accent" />
