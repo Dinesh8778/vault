@@ -51,6 +51,7 @@ export interface AdvanceRepaymentRecordDTO {
   amountPaise: number;
   allocatedPaise: number;
   overpaymentPaise: number;
+  status: VaultSettlementStatus;
   occurredAt: string;
   note: string | null;
   createdAt: string;
@@ -192,6 +193,11 @@ export async function listAdvancesSummary(): Promise<AdvancesSummaryDTO> {
   const recentRepayments: AdvanceRepaymentRecordDTO[] = rawRepayments.map((r) => {
     const allocated = r.allocations.reduce((sum, a) => sum + a.amountPaise, 0n);
     const overpayment = r.amountPaise > allocated ? r.amountPaise - allocated : 0n;
+    const personSummary = advancesByPerson.find((p) => p.personId === r.personId);
+    const status: VaultSettlementStatus =
+      personSummary && personSummary.remainingPaise === 0
+        ? "SETTLED"
+        : "PARTIALLY_SETTLED";
     return {
       id: r.id,
       personId: r.personId,
@@ -202,6 +208,7 @@ export async function listAdvancesSummary(): Promise<AdvancesSummaryDTO> {
       amountPaise: paiseToSafeNumber(r.amountPaise),
       allocatedPaise: paiseToSafeNumber(allocated),
       overpaymentPaise: paiseToSafeNumber(overpayment),
+      status,
       occurredAt: r.occurredAt.toISOString(),
       note: r.note,
       createdAt: r.createdAt.toISOString(),
@@ -429,6 +436,8 @@ export async function createAdvanceRepayment(
     const allocated = fetched.allocations.reduce((s, a) => s + a.amountPaise, 0n);
     const overpayment =
       fetched.amountPaise > allocated ? fetched.amountPaise - allocated : 0n;
+    const status: VaultSettlementStatus =
+      fifoPlan.totalPendingAfterPaise === 0n ? "SETTLED" : "PARTIALLY_SETTLED";
 
     return {
       id: fetched.id,
@@ -440,6 +449,7 @@ export async function createAdvanceRepayment(
       amountPaise: paiseToSafeNumber(fetched.amountPaise),
       allocatedPaise: paiseToSafeNumber(allocated),
       overpaymentPaise: paiseToSafeNumber(overpayment),
+      status,
       occurredAt: fetched.occurredAt.toISOString(),
       note: fetched.note,
       createdAt: fetched.createdAt.toISOString(),

@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/Button";
 import { InputField } from "@/components/ui/InputField";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
-import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
+import {
+  formatInrFromPaise,
+  paiseToDecimalString,
+  parseRupeesToPaise,
+} from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { PersonDTO } from "@/services/people.service";
 import {
@@ -20,7 +24,11 @@ export type { PersonPendingBalance };
 
 const ADD_NEW_PERSON_VALUE = "__add_new__";
 
+export type SettlementModalMode = "ADVANCE_GIVEN" | "RECEIVED" | "PAID";
+export type RepaymentTargetType = "SHARED_EXPENSE" | "ADVANCE";
+
 export interface SettlementSavedResult {
+  kind?: "SHARED_SETTLEMENT" | "ADVANCE_GIVEN" | "ADVANCE_REPAYMENT";
   personName: string;
   amountPaise: number;
   accountName: string;
@@ -35,8 +43,10 @@ export interface SettlementFormSheetProps {
   people: ReadonlyArray<PersonDTO>;
   accounts: ReadonlyArray<AccountWithBalanceDTO>;
   pendingByPerson?: Record<string, PersonPendingBalance>;
+  advancePendingByPerson?: Record<string, number>;
   defaultPersonId?: string;
-  defaultDirection?: "RECEIVED" | "PAID";
+  defaultDirection?: SettlementModalMode;
+  defaultRepaymentTarget?: "AUTO" | RepaymentTargetType;
   defaultAmountPaise?: number;
   onPersonCreated?: (person: PersonDTO) => void;
   onCreateSharedExpense?: () => void;
@@ -56,8 +66,10 @@ export function SettlementFormSheet({
   people,
   accounts,
   pendingByPerson,
+  advancePendingByPerson,
   defaultPersonId,
   defaultDirection = "RECEIVED",
+  defaultRepaymentTarget = "AUTO",
   defaultAmountPaise,
   onPersonCreated,
   onCreateSharedExpense,
@@ -67,18 +79,23 @@ export function SettlementFormSheet({
     <ResponsiveOverlay
       open={open}
       onClose={onClose}
-      title="Record Settlement"
-      subtitle="Automatically allocates to oldest pending shares first (FIFO)."
+      variant="modal"
+      title="Settlement & Money Given"
+      subtitle="Record lending advances or settle pending shared expenses and repayments."
     >
       {open ? (
         <SettlementFormContent
-          key={`${defaultPersonId ?? "any"}-${defaultDirection}-${defaultAmountPaise ?? ""}`}
+          key={`${defaultPersonId ?? "any"}-${defaultDirection}-${defaultRepaymentTarget}-${
+            defaultAmountPaise ?? ""
+          }`}
           onClose={onClose}
           people={people}
           accounts={accounts}
           pendingByPerson={pendingByPerson}
+          advancePendingByPerson={advancePendingByPerson}
           defaultPersonId={defaultPersonId}
           defaultDirection={defaultDirection}
+          defaultRepaymentTarget={defaultRepaymentTarget}
           defaultAmountPaise={defaultAmountPaise}
           onPersonCreated={onPersonCreated}
           onCreateSharedExpense={onCreateSharedExpense}
@@ -94,8 +111,10 @@ function SettlementFormContent({
   people,
   accounts,
   pendingByPerson,
+  advancePendingByPerson,
   defaultPersonId,
   defaultDirection = "RECEIVED",
+  defaultRepaymentTarget = "AUTO",
   defaultAmountPaise,
   onPersonCreated,
   onCreateSharedExpense,
@@ -108,9 +127,9 @@ function SettlementFormContent({
     const merged = new Map<string, PersonDTO>();
     for (const p of people) merged.set(p.id, p);
     for (const p of addedPeople) merged.set(p.id, p);
-    return Array.from(merged.values()).sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
+    return Array.from(merged.values())
+      .filter((p) => p.isActive)
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [people, addedPeople]);
 
   const newlyCreatedIds = useMemo(
@@ -121,22 +140,54 @@ function SettlementFormContent({
   const cashAccount = activeAccounts.find((a) => isCashSettlementAccount(a));
   const upiAccounts = activeAccounts.filter((a) => isUpiCapableAccount(a));
 
-  const [direction, setDirection] = useState<"RECEIVED" | "PAID">(defaultDirection);
+  const [mode, setMode] = useState<SettlementModalMode>(defaultDirection);
+
+  // Compute eligible people for RECEIVED / PAID repayment tabs
+  const getEligibleForMode = useMemo(
+    () =>
+      (targetMode: SettlementModalMode): PersonDTO[] => {
+        if (targetMode === "ADVANCE_GIVEN") {
+          return peopleList;
+        }
+        if (targetMode === "PAID") {
+          return filterEligibleSettlementPeople(
+            peopleList,
+            pendingByPerson,
+            "PAID"
+          ).filter(
+            (p) => pendingByPerson !== undefined || !newlyCreatedIds.includes(p.id)
+          );
+        }
+        // RECEIVED: include active people who owe either Shared Expense OR Advance
+        if (pendingByPerson === undefined && advancePendingByPerson === undefined) {
+          return peopleList.filter((p) => !newlyCreatedIds.includes(p.id));
+        }
+        return peopleList.filter((p) => {
+          const sharedPending = pendingByPerson
+            ? getPersonPendingPaise(pendingByPerson, p.id, "RECEIVED")
+            : 0;
+          const advPending = advancePendingByPerson
+            ? advancePendingByPerson[p.id] ?? 0
+            : 0;
+          return sharedPending > 0 || advPending > 0;
+        });
+      },
+    [peopleList, pendingByPerson, advancePendingByPerson, newlyCreatedIds]
+  );
 
   const eligiblePeople = useMemo(
-    () =>
-      filterEligibleSettlementPeople(peopleList, pendingByPerson, direction).filter(
-        (p) => pendingByPerson !== undefined || !newlyCreatedIds.includes(p.id)
-      ),
-    [peopleList, pendingByPerson, direction, newlyCreatedIds]
+    () => getEligibleForMode(mode),
+    [getEligibleForMode, mode]
   );
 
   const initialPersonId = (() => {
-    const initialEligible = filterEligibleSettlementPeople(
-      people,
-      pendingByPerson,
-      defaultDirection
-    );
+    if (defaultDirection === "ADVANCE_GIVEN") {
+      if (defaultPersonId && people.some((p) => p.isActive && p.id === defaultPersonId)) {
+        return defaultPersonId;
+      }
+      return people.find((p) => p.isActive)?.id ?? "";
+    }
+    const initialEligible = getEligibleForMode(defaultDirection);
     if (defaultPersonId && initialEligible.some((p) => p.id === defaultPersonId)) {
       return defaultPersonId;
     }
@@ -144,24 +195,54 @@ function SettlementFormContent({
   })();
 
   const [personId, setPersonId] = useState(initialPersonId);
+
+  const getInitialRepaymentTarget = (
+    pId: string
+  ): RepaymentTargetType => {
+    if (defaultRepaymentTarget === "ADVANCE") return "ADVANCE";
+    if (defaultRepaymentTarget === "SHARED_EXPENSE") return "SHARED_EXPENSE";
+    const advPending = pId && advancePendingByPerson ? advancePendingByPerson[pId] ?? 0 : 0;
+    const sharedPending =
+      pId && pendingByPerson
+        ? getPersonPendingPaise(pendingByPerson, pId, "RECEIVED")
+        : 0;
+    if (advPending > 0 && sharedPending === 0) return "ADVANCE";
+    return "SHARED_EXPENSE";
+  };
+
+  const [repaymentTarget, setRepaymentTarget] = useState<RepaymentTargetType>(() =>
+    getInitialRepaymentTarget(initialPersonId)
+  );
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "UPI">("CASH");
-  const [accountId, setAccountId] = useState(() => cashAccount?.id ?? "");
+  const [accountId, setAccountId] = useState(() => cashAccount?.id ?? activeAccounts[0]?.id ?? "");
+  const [givenAccountId, setGivenAccountId] = useState(
+    () => cashAccount?.id ?? activeAccounts[0]?.id ?? ""
+  );
   const [amountRupees, setAmountRupees] = useState(() => {
+    if (defaultDirection === "ADVANCE_GIVEN") {
+      return defaultAmountPaise && defaultAmountPaise > 0
+        ? paiseToDecimalString(defaultAmountPaise)
+        : "";
+    }
     if (defaultAmountPaise && defaultAmountPaise > 0) {
       return paiseToDecimalString(defaultAmountPaise);
     }
-    if (initialPersonId && pendingByPerson) {
-      const pending = getPersonPendingPaise(
-        pendingByPerson,
-        initialPersonId,
-        defaultDirection
-      );
-      if (pending > 0) return paiseToDecimalString(pending);
+    if (initialPersonId) {
+      const target = getInitialRepaymentTarget(initialPersonId);
+      const amt =
+        defaultDirection === "RECEIVED" && target === "ADVANCE"
+          ? advancePendingByPerson?.[initialPersonId] ?? 0
+          : pendingByPerson
+          ? getPersonPendingPaise(pendingByPerson, initialPersonId, defaultDirection)
+          : 0;
+      if (amt > 0) return paiseToDecimalString(amt);
     }
     return "";
   });
+
   const [occurredAt, setOccurredAt] = useState(getTodayDateString);
   const [note, setNote] = useState("");
+  const [allowOverpayment, setAllowOverpayment] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [personCreatedNotice, setPersonCreatedNotice] = useState<string | null>(null);
@@ -173,24 +254,72 @@ function SettlementFormContent({
   const [creatingPerson, setCreatingPerson] = useState(false);
   const [createPersonError, setCreatePersonError] = useState<string | null>(null);
 
-  // Compute pending balance for the currently selected person & direction
-  const selectedPendingPaise: number | null = (() => {
-    if (!personId) return null;
+  const selectedSharedPendingPaise: number | null = (() => {
+    if (!personId || mode === "ADVANCE_GIVEN") return null;
     if (pendingByPerson) {
-      return getPersonPendingPaise(pendingByPerson, personId, direction);
+      return getPersonPendingPaise(pendingByPerson, personId, mode);
     }
-    if (newlyCreatedIds.includes(personId)) {
-      return 0;
-    }
+    if (newlyCreatedIds.includes(personId)) return 0;
     if (personId === defaultPersonId && defaultAmountPaise !== undefined) {
       return defaultAmountPaise;
     }
     return null;
   })();
 
-  const hasZeroPendingBalance = selectedPendingPaise === 0;
-  const noEligiblePeople = eligiblePeople.length === 0;
-  const isSettlementBlocked = noEligiblePeople || !personId || hasZeroPendingBalance;
+  const selectedAdvancePendingPaise: number =
+    personId && mode === "RECEIVED"
+      ? advancePendingByPerson?.[personId] ?? 0
+      : 0;
+
+  const hasBothReceivedSources =
+    mode === "RECEIVED" &&
+    (selectedSharedPendingPaise ?? 0) > 0 &&
+    selectedAdvancePendingPaise > 0;
+
+  const effectiveTarget: RepaymentTargetType =
+    mode !== "RECEIVED"
+      ? "SHARED_EXPENSE"
+      : (selectedSharedPendingPaise ?? 0) > 0 && selectedAdvancePendingPaise > 0
+      ? repaymentTarget
+      : selectedAdvancePendingPaise > 0
+      ? "ADVANCE"
+      : "SHARED_EXPENSE";
+
+  const activePendingPaise: number | null =
+    mode === "ADVANCE_GIVEN"
+      ? null
+      : mode === "PAID"
+      ? selectedSharedPendingPaise
+      : effectiveTarget === "ADVANCE"
+      ? selectedAdvancePendingPaise
+      : selectedSharedPendingPaise;
+
+  const hasZeroPendingBalance =
+    mode !== "ADVANCE_GIVEN" &&
+    (activePendingPaise === 0 || (personId !== "" && activePendingPaise === 0));
+  const noEligiblePeople = mode !== "ADVANCE_GIVEN" && eligiblePeople.length === 0;
+  const isRepaymentBlocked =
+    mode !== "ADVANCE_GIVEN" &&
+    (noEligiblePeople || !personId || hasZeroPendingBalance);
+
+  const parsedRepayPaise = useMemo(() => {
+    if (mode !== "RECEIVED" || effectiveTarget !== "ADVANCE" || !amountRupees.trim()) {
+      return null;
+    }
+    try {
+      const p = parseRupeesToPaise(amountRupees.trim());
+      return p > 0n ? p : null;
+    } catch {
+      return null;
+    }
+  }, [mode, effectiveTarget, amountRupees]);
+
+  const exceedsAdvancePending =
+    mode === "RECEIVED" &&
+    effectiveTarget === "ADVANCE" &&
+    selectedAdvancePendingPaise > 0 &&
+    parsedRepayPaise !== null &&
+    parsedRepayPaise > BigInt(selectedAdvancePendingPaise);
 
   function handleOpenCreateSharedExpense() {
     onClose();
@@ -217,19 +346,55 @@ function SettlementFormContent({
     setCreatePersonError(null);
   }
 
+  function resolvePendingForPerson(
+    pId: string,
+    targetMode: SettlementModalMode,
+    targetType: RepaymentTargetType
+  ): number {
+    if (!pId || targetMode === "ADVANCE_GIVEN") return 0;
+    if (targetMode === "PAID") {
+      return pendingByPerson ? getPersonPendingPaise(pendingByPerson, pId, "PAID") : 0;
+    }
+    if (targetType === "ADVANCE") {
+      return advancePendingByPerson?.[pId] ?? 0;
+    }
+    return pendingByPerson
+      ? getPersonPendingPaise(pendingByPerson, pId, "RECEIVED")
+      : 0;
+  }
+
   function handlePersonSelectChange(value: string) {
     setError(null);
     setPersonCreatedNotice(null);
+    setAllowOverpayment(false);
     if (value === ADD_NEW_PERSON_VALUE) {
       openAddPersonForm();
       return;
     }
     setPersonId(value);
-    if (value && pendingByPerson) {
-      const pending = getPersonPendingPaise(pendingByPerson, value, direction);
-      if (pending > 0) {
-        setAmountRupees(paiseToDecimalString(pending));
-      }
+
+    if (mode !== "ADVANCE_GIVEN" && value) {
+      const advAmt = advancePendingByPerson?.[value] ?? 0;
+      const sharedAmt = pendingByPerson
+        ? getPersonPendingPaise(pendingByPerson, value, mode)
+        : 0;
+      const nextTarget: RepaymentTargetType =
+        mode === "RECEIVED" && advAmt > 0 && sharedAmt === 0
+          ? "ADVANCE"
+          : "SHARED_EXPENSE";
+      setRepaymentTarget(nextTarget);
+      const amt = resolvePendingForPerson(value, mode, nextTarget);
+      if (amt > 0) setAmountRupees(paiseToDecimalString(amt));
+    }
+  }
+
+  function handleRepaymentTargetChange(nextTarget: RepaymentTargetType) {
+    setRepaymentTarget(nextTarget);
+    setAllowOverpayment(false);
+    setError(null);
+    const amt = resolvePendingForPerson(personId, mode, nextTarget);
+    if (amt > 0) {
+      setAmountRupees(paiseToDecimalString(amt));
     }
   }
 
@@ -277,7 +442,6 @@ function SettlementFormContent({
       const created = json.person;
       setAddedPeople((prev) => [...prev.filter((p) => p.id !== created.id), created]);
 
-      // Refresh people list from the shared People API
       try {
         const listRes = await fetch("/api/people");
         if (listRes.ok) {
@@ -292,12 +456,17 @@ function SettlementFormContent({
           }
         }
       } catch {
-        // Keep the newly created person in addedPeople if refresh fails
+        // Keep created person in local list if refresh fails
       }
 
-      setPersonCreatedNotice(
-        "Person created. Add a shared expense first to create a pending balance."
-      );
+      if (mode === "ADVANCE_GIVEN") {
+        // Select newly created person automatically for Money given!
+        setPersonId(created.id);
+      } else {
+        setPersonCreatedNotice(
+          "Person created. Add a shared expense or Money given entry first to create a pending balance."
+        );
+      }
       onPersonCreated?.(created);
       closeAddPersonForm();
     } catch {
@@ -328,30 +497,48 @@ function SettlementFormContent({
     }
   }
 
-  function handleDirectionChange(nextDir: "RECEIVED" | "PAID") {
-    setDirection(nextDir);
+  function handleModeChange(nextMode: SettlementModalMode) {
+    setMode(nextMode);
     setError(null);
     setPersonCreatedNotice(null);
+    setAllowOverpayment(false);
+
+    if (nextMode === "ADVANCE_GIVEN") {
+      if (!personId && peopleList.length > 0) {
+        setPersonId(peopleList[0].id);
+      }
+      if (!givenAccountId) {
+        setGivenAccountId(cashAccount?.id ?? activeAccounts[0]?.id ?? "");
+      }
+      return;
+    }
+
     if (paymentMethod === "CASH") {
       setAccountId(cashAccount?.id ?? "");
     } else if (!upiAccounts.some((a) => a.id === accountId)) {
       setAccountId("");
     }
 
-    const nextEligible = filterEligibleSettlementPeople(
-      peopleList,
-      pendingByPerson,
-      nextDir
-    ).filter((p) => pendingByPerson !== undefined || !newlyCreatedIds.includes(p.id));
-
+    const nextEligible = getEligibleForMode(nextMode);
     const keepCurrent = nextEligible.some((p) => p.id === personId);
     const nextPersonId = keepCurrent ? personId : nextEligible[0]?.id ?? "";
     setPersonId(nextPersonId);
 
-    if (nextPersonId && pendingByPerson) {
-      const nextPending = getPersonPendingPaise(pendingByPerson, nextPersonId, nextDir);
+    const nextTarget: RepaymentTargetType =
+      nextMode === "RECEIVED" &&
+      nextPersonId &&
+      (advancePendingByPerson?.[nextPersonId] ?? 0) > 0 &&
+      (pendingByPerson
+        ? getPersonPendingPaise(pendingByPerson, nextPersonId, "RECEIVED")
+        : 0) === 0
+        ? "ADVANCE"
+        : "SHARED_EXPENSE";
+    setRepaymentTarget(nextTarget);
+
+    if (nextPersonId) {
+      const nextPending = resolvePendingForPerson(nextPersonId, nextMode, nextTarget);
       setAmountRupees(nextPending > 0 ? paiseToDecimalString(nextPending) : "");
-    } else if (!nextPersonId) {
+    } else {
       setAmountRupees("");
     }
   }
@@ -360,10 +547,8 @@ function SettlementFormContent({
     setPaymentMethod(method);
     setError(null);
     if (method === "CASH") {
-      // Clear any previously selected UPI account and bind directly to Cash
       setAccountId(cashAccount?.id ?? "");
     } else {
-      // Clear Cash selection and require explicit UPI account selection
       setAccountId("");
     }
   }
@@ -372,18 +557,74 @@ function SettlementFormContent({
     event.preventDefault();
     setError(null);
 
+    if (mode === "ADVANCE_GIVEN") {
+      if (!personId) {
+        setError("Select a person.");
+        return;
+      }
+      if (!amountRupees.trim()) {
+        setError("Enter an amount.");
+        return;
+      }
+      if (!givenAccountId) {
+        setError("Select the account the money came from.");
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        const res = await fetch("/api/advances", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            personId,
+            accountId: givenAccountId,
+            amountRupees: amountRupees.trim(),
+            occurredAt,
+            note: note.trim() || null,
+          }),
+        });
+        const json = (await res.json()) as {
+          advance?: {
+            personName: string;
+            amountPaise: number;
+            accountName: string;
+            remainingPaise: number;
+          };
+          error?: { message?: string };
+        };
+        if (!res.ok || !json.advance) {
+          setError(json.error?.message ?? "Could not save money given.");
+          return;
+        }
+        onSaved({
+          kind: "ADVANCE_GIVEN",
+          personName: json.advance.personName,
+          amountPaise: json.advance.amountPaise,
+          accountName: json.advance.accountName,
+          remainingPendingPaise: json.advance.remainingPaise,
+          scope: "ALL",
+          direction: "RECEIVED",
+        });
+        onClose();
+      } catch {
+        setError("Network error while saving money given.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (!personId || noEligiblePeople) {
       setError("No pending balance to settle yet.");
       return;
     }
     if (hasZeroPendingBalance) {
-      setError(
-        "This person has no pending balance yet. Create a shared expense before recording repayment."
-      );
+      setError("This person has no pending amount. Add money given first.");
       return;
     }
     if (!amountRupees.trim()) {
-      setError("Enter a settlement amount.");
+      setError("Enter a repayment amount.");
       return;
     }
 
@@ -401,9 +642,60 @@ function SettlementFormContent({
         return;
       }
       if (!upiAccounts.some((a) => a.id === resolvedAccountId)) {
-        setError("Selected account is not allowed for UPI settlements.");
+        setError("Selected account is not allowed for UPI repayments.");
         return;
       }
+    }
+
+    if (mode === "RECEIVED" && effectiveTarget === "ADVANCE") {
+      if (exceedsAdvancePending && !allowOverpayment) {
+        setError("Repayment exceeds pending advance balance. Confirm overpayment to proceed.");
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await fetch("/api/advances/repayments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            personId,
+            accountId: resolvedAccountId,
+            paymentMethod,
+            amountRupees: amountRupees.trim(),
+            occurredAt,
+            note: note.trim() || null,
+            allowOverpayment,
+          }),
+        });
+        const json = (await res.json()) as {
+          repayment?: {
+            personName: string;
+            amountPaise: number;
+            accountName: string;
+          };
+          remainingPendingPaise?: number;
+          error?: { message?: string };
+        };
+        if (!res.ok || !json.repayment) {
+          setError(json.error?.message ?? "Could not record advance repayment.");
+          return;
+        }
+        onSaved({
+          kind: "ADVANCE_REPAYMENT",
+          personName: json.repayment.personName,
+          amountPaise: json.repayment.amountPaise,
+          accountName: json.repayment.accountName,
+          remainingPendingPaise: json.remainingPendingPaise ?? 0,
+          scope: "ALL",
+          direction: "RECEIVED",
+        });
+        onClose();
+      } catch {
+        setError("Network error while recording advance repayment.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
     }
 
     setSubmitting(true);
@@ -413,7 +705,7 @@ function SettlementFormContent({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           personId,
-          direction,
+          direction: mode,
           accountId: resolvedAccountId,
           paymentMethod,
           amountRupees: amountRupees.trim(),
@@ -438,12 +730,13 @@ function SettlementFormContent({
       onSaved(
         json.settlement
           ? {
+              kind: "SHARED_SETTLEMENT",
               personName: json.settlement.personName,
               amountPaise: json.settlement.amountPaise,
               accountName: json.settlement.accountName,
               remainingPendingPaise: json.remainingPendingPaise ?? 0,
               scope: "ALL",
-              direction,
+              direction: mode,
             }
           : undefined
       );
@@ -455,43 +748,59 @@ function SettlementFormContent({
     }
   }
 
-  const accountLabel = direction === "RECEIVED" ? "RECEIVED INTO" : "PAID FROM";
+  const accountLabel =
+    mode === "ADVANCE_GIVEN" || mode === "PAID" ? "PAID FROM" : "RECEIVED INTO";
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-lg" noValidate>
+      {/* 3 Mode Tabs: Money given | Received repayment | Paid repayment */}
       <div
         role="tablist"
-        aria-label="Settlement direction"
-        className="grid grid-cols-2 gap-xs bg-surface-raised border border-border rounded p-xs"
+        aria-label="Settlement action"
+        className="grid grid-cols-3 gap-xs bg-surface-raised border border-border rounded p-xs"
       >
         <button
           type="button"
           role="tab"
-          aria-selected={direction === "RECEIVED"}
-          onClick={() => handleDirectionChange("RECEIVED")}
+          aria-selected={mode === "ADVANCE_GIVEN"}
+          onClick={() => handleModeChange("ADVANCE_GIVEN")}
           className={
-            direction === "RECEIVED"
-              ? "py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
-              : "py-sm rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
+            mode === "ADVANCE_GIVEN"
+              ? "px-xs py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
+              : "px-xs py-sm rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
           }
         >
-          Received (owed to me)
+          Money given
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={direction === "PAID"}
-          onClick={() => handleDirectionChange("PAID")}
+          aria-selected={mode === "RECEIVED"}
+          onClick={() => handleModeChange("RECEIVED")}
           className={
-            direction === "PAID"
-              ? "py-sm rounded-sm bg-warning text-on-warning font-label text-label-xs font-semibold min-h-[44px]"
-              : "py-sm rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
+            mode === "RECEIVED"
+              ? "px-xs py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
+              : "px-xs py-sm rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
           }
         >
-          Paid (I owe)
+          Received repayment
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "PAID"}
+          onClick={() => handleModeChange("PAID")}
+          className={
+            mode === "PAID"
+              ? "px-xs py-sm rounded-sm bg-warning text-on-warning font-label text-label-xs font-semibold min-h-[44px]"
+              : "px-xs py-sm rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
+          }
+        >
+          Paid repayment
         </button>
       </div>
 
+      {/* Person Selector + Inline Create Person */}
       <div className="flex flex-col gap-xs">
         <label className="flex flex-col gap-xs">
           <span className="font-label text-label-xs uppercase text-text-secondary">
@@ -514,7 +823,7 @@ function SettlementFormContent({
                 {p.name}
               </option>
             ))}
-            {!noEligiblePeople ? (
+            {mode === "ADVANCE_GIVEN" || !noEligiblePeople ? (
               <option value={ADD_NEW_PERSON_VALUE}>+ Add new person</option>
             ) : null}
           </select>
@@ -554,7 +863,7 @@ function SettlementFormContent({
 
             <InputField
               label="Person name"
-              placeholder="e.g. Rahul"
+              placeholder="e.g. Madhan"
               value={newPersonName}
               onChange={(e) => {
                 setNewPersonName(e.target.value);
@@ -608,7 +917,15 @@ function SettlementFormContent({
             <p className="font-body text-body-sm text-on-surface">
               {personCreatedNotice}
             </p>
-            <div>
+            <div className="flex flex-wrap gap-sm">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => handleModeChange("ADVANCE_GIVEN")}
+                className="min-h-[44px]"
+              >
+                Money given
+              </Button>
               <Button
                 type="button"
                 variant="secondary"
@@ -621,6 +938,39 @@ function SettlementFormContent({
           </div>
         ) : null}
 
+        {/* When person has BOTH Shared expense and Advance pending under Received repayment */}
+        {hasBothReceivedSources ? (
+          <div className="flex flex-col gap-xs pt-xs">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              REPAYMENT FOR
+            </span>
+            <div className="grid grid-cols-2 gap-xs bg-surface-raised border border-border rounded p-xs">
+              <button
+                type="button"
+                onClick={() => handleRepaymentTargetChange("SHARED_EXPENSE")}
+                className={
+                  effectiveTarget === "SHARED_EXPENSE"
+                    ? "px-sm py-xs min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 font-label text-label-xs text-strong-accent font-medium"
+                    : "px-sm py-xs min-h-[44px] rounded-sm font-label text-label-xs text-text-secondary"
+                }
+              >
+                Shared ({formatInrFromPaise(selectedSharedPendingPaise ?? 0)})
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRepaymentTargetChange("ADVANCE")}
+                className={
+                  effectiveTarget === "ADVANCE"
+                    ? "px-sm py-xs min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 font-label text-label-xs text-strong-accent font-medium"
+                    : "px-sm py-xs min-h-[44px] rounded-sm font-label text-label-xs text-text-secondary"
+                }
+              >
+                Advance ({formatInrFromPaise(selectedAdvancePendingPaise)})
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {noEligiblePeople ? (
           <div
             role="status"
@@ -629,12 +979,17 @@ function SettlementFormContent({
             <p className="font-body text-body-sm text-warning">
               No pending balance to settle yet.
             </p>
-            <p className="font-body text-body-xs text-text-secondary">
-              {direction === "RECEIVED"
-                ? "Only people who currently owe you a pending balance appear here."
-                : "Only people you currently owe a pending balance to appear here."}
-            </p>
-            <div>
+            <div className="flex flex-wrap gap-sm">
+              {mode === "RECEIVED" ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => handleModeChange("ADVANCE_GIVEN")}
+                  className="min-h-[44px]"
+                >
+                  Money given
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="primary"
@@ -645,12 +1000,16 @@ function SettlementFormContent({
               </Button>
             </div>
           </div>
-        ) : personId && selectedPendingPaise !== null ? (
-          selectedPendingPaise > 0 ? (
+        ) : mode !== "ADVANCE_GIVEN" && personId && activePendingPaise !== null ? (
+          activePendingPaise > 0 ? (
             <p className="font-body text-body-sm text-text-secondary">
-              {direction === "RECEIVED" ? "Pending balance (owed to you): " : "Pending balance (you owe): "}
+              {mode === "PAID"
+                ? "Pending balance (you owe): "
+                : effectiveTarget === "ADVANCE"
+                ? "Pending advance balance (owed to you): "
+                : "Pending shared balance (owed to you): "}
               <span className="font-mono text-on-surface tabular-nums">
-                {formatInrFromPaise(selectedPendingPaise)}
+                {formatInrFromPaise(activePendingPaise)}
               </span>
             </p>
           ) : (
@@ -659,9 +1018,17 @@ function SettlementFormContent({
               className="bg-surface-raised border border-border rounded px-md py-sm flex flex-col gap-sm"
             >
               <p className="font-body text-body-sm text-warning">
-                This person has no pending balance yet. Create a shared expense before recording repayment.
+                This person has no pending amount. Add money given first.
               </p>
-              <div>
+              <div className="flex flex-wrap gap-sm">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => handleModeChange("ADVANCE_GIVEN")}
+                  className="min-h-[44px]"
+                >
+                  Money given
+                </Button>
                 <Button
                   type="button"
                   variant="secondary"
@@ -676,17 +1043,16 @@ function SettlementFormContent({
         ) : null}
       </div>
 
+      {/* Amount Field */}
       <label
         className={`flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-strong-accent ${
-          isSettlementBlocked ? "opacity-60" : ""
+          isRepaymentBlocked ? "opacity-60" : ""
         }`}
       >
         <span className="font-label text-label-xs uppercase text-text-secondary">
           AMOUNT (INR)
-          {selectedPendingPaise && selectedPendingPaise > 0
-            ? ` · PENDING ${formatInrFromPaise(selectedPendingPaise)}`
-            : defaultAmountPaise && defaultAmountPaise > 0
-            ? ` · PENDING ${formatInrFromPaise(defaultAmountPaise)}`
+          {mode !== "ADVANCE_GIVEN" && activePendingPaise && activePendingPaise > 0
+            ? ` · PENDING ${formatInrFromPaise(activePendingPaise)}`
             : ""}
         </span>
         <div className="flex items-baseline gap-sm">
@@ -696,117 +1062,193 @@ function SettlementFormContent({
             inputMode="decimal"
             placeholder="0.00"
             value={amountRupees}
-            onChange={(e) => setAmountRupees(e.target.value)}
-            disabled={isSettlementBlocked}
+            onChange={(e) => {
+              setAmountRupees(e.target.value);
+              setAllowOverpayment(false);
+            }}
+            disabled={isRepaymentBlocked}
             aria-label="Settlement amount"
             className="w-full bg-transparent border-0 p-0 font-mono text-mono-xl-mobile text-on-surface placeholder:text-text-muted focus:outline-none tabular-nums disabled:cursor-not-allowed"
           />
         </div>
       </label>
 
-      <div className="flex flex-col gap-xs">
-        <span className="font-label text-label-xs uppercase text-text-secondary">
-          PAYMENT METHOD
-        </span>
+      {exceedsAdvancePending ? (
         <div
-          role="tablist"
-          aria-label="Repayment method"
-          className="grid grid-cols-2 gap-xs bg-surface-raised border border-border rounded p-xs"
+          role="alert"
+          className="bg-surface-raised border border-warning/60 rounded-lg p-md flex flex-col gap-sm"
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={paymentMethod === "CASH"}
-            onClick={() => handlePaymentMethodChange("CASH")}
-            className={
-              paymentMethod === "CASH"
-                ? "min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 text-on-surface font-label text-label-sm font-medium"
-                : "min-h-[44px] rounded-sm text-text-secondary font-label text-label-sm"
-            }
-          >
-            Cash
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={paymentMethod === "UPI"}
-            onClick={() => handlePaymentMethodChange("UPI")}
-            className={
-              paymentMethod === "UPI"
-                ? "min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 text-on-surface font-label text-label-sm font-medium"
-                : "min-h-[44px] rounded-sm text-text-secondary font-label text-label-sm"
-            }
-          >
-            UPI
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
-        {paymentMethod === "CASH" ? (
-          <div className="flex flex-col gap-xs">
-            <span className="font-label text-label-xs uppercase text-text-secondary">
-              {accountLabel}
+          <p className="font-body text-body-sm text-warning">
+            Repayment exceeds pending advance balance by{" "}
+            {formatInrFromPaise(
+              parsedRepayPaise! - BigInt(selectedAdvancePendingPaise)
+            )}
+            .
+          </p>
+          <label className="inline-flex items-center gap-sm min-h-[44px] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={allowOverpayment}
+              onChange={(e) => setAllowOverpayment(e.target.checked)}
+              className="w-5 h-5"
+            />
+            <span className="font-body text-body-sm text-on-surface">
+              Confirm overpayment
             </span>
-            <div
-              aria-label={
-                direction === "RECEIVED"
-                  ? "Received into account (Cash)"
-                  : "Paid from account (Cash)"
-              }
-              className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface min-h-[44px] flex items-center justify-between gap-sm"
-            >
-              <span className="font-medium">{cashAccount?.name ?? "Cash (Archived)"}</span>
-              <MaterialIcon name="lock" size={16} className="text-text-secondary shrink-0" />
-            </div>
-          </div>
-        ) : (
+          </label>
+        </div>
+      ) : null}
+
+      {/* Account & Payment Method */}
+      {mode === "ADVANCE_GIVEN" ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
           <label className="flex flex-col gap-xs">
             <span className="font-label text-label-xs uppercase text-text-secondary">
               {accountLabel}
             </span>
             <select
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              aria-label={
-                direction === "RECEIVED" ? "Received into account" : "Paid from account"
-              }
+              value={givenAccountId}
+              onChange={(e) => setGivenAccountId(e.target.value)}
+              aria-label="Paid from account"
               className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
             >
-              <option value="">Select UPI account…</option>
-              {upiAccounts.map((a) => (
+              {activeAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>
               ))}
             </select>
           </label>
-        )}
 
-        <label className="flex flex-col gap-xs">
-          <span className="font-label text-label-xs uppercase text-text-secondary">
-            DATE
-          </span>
-          <input
-            type="date"
-            value={occurredAt}
-            onChange={(e) => setOccurredAt(e.target.value)}
-            aria-label="Settlement date"
-            className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
-          />
-        </label>
-      </div>
+          <label className="flex flex-col gap-xs">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              DATE
+            </span>
+            <input
+              type="date"
+              value={occurredAt}
+              onChange={(e) => setOccurredAt(e.target.value)}
+              aria-label="Settlement date"
+              className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
+            />
+          </label>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-col gap-xs">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              PAYMENT METHOD
+            </span>
+            <div
+              role="tablist"
+              aria-label="Repayment method"
+              className="grid grid-cols-2 gap-xs bg-surface-raised border border-border rounded p-xs"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={paymentMethod === "CASH"}
+                onClick={() => handlePaymentMethodChange("CASH")}
+                className={
+                  paymentMethod === "CASH"
+                    ? "min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 text-on-surface font-label text-label-sm font-medium"
+                    : "min-h-[44px] rounded-sm text-text-secondary font-label text-label-sm"
+                }
+              >
+                Cash
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={paymentMethod === "UPI"}
+                onClick={() => handlePaymentMethodChange("UPI")}
+                className={
+                  paymentMethod === "UPI"
+                    ? "min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 text-on-surface font-label text-label-sm font-medium"
+                    : "min-h-[44px] rounded-sm text-text-secondary font-label text-label-sm"
+                }
+              >
+                UPI
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
+            {paymentMethod === "CASH" ? (
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  {accountLabel}
+                </span>
+                <div
+                  aria-label={
+                    mode === "RECEIVED"
+                      ? "Received into account (Cash)"
+                      : "Paid from account (Cash)"
+                  }
+                  className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface min-h-[44px] flex items-center justify-between gap-sm"
+                >
+                  <span className="font-medium">
+                    {cashAccount?.name ?? "Cash (Archived)"}
+                  </span>
+                  <MaterialIcon name="lock" size={16} className="text-text-secondary shrink-0" />
+                </div>
+              </div>
+            ) : (
+              <label className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  {accountLabel}
+                </span>
+                <select
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
+                  aria-label={
+                    mode === "RECEIVED"
+                      ? "Received into account"
+                      : "Paid from account"
+                  }
+                  className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
+                >
+                  <option value="">Select UPI account…</option>
+                  {upiAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <label className="flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                DATE
+              </span>
+              <input
+                type="date"
+                value={occurredAt}
+                onChange={(e) => setOccurredAt(e.target.value)}
+                aria-label="Settlement date"
+                className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
+              />
+            </label>
+          </div>
+        </>
+      )}
 
       <InputField
         label="Note (optional)"
-        placeholder="e.g. UPI transfer or cash repayment"
+        placeholder={
+          mode === "ADVANCE_GIVEN"
+            ? "e.g. Temporary cash loan"
+            : "e.g. UPI transfer or cash repayment"
+        }
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
 
       <p className="font-body text-body-sm text-text-secondary">
-        Settlements adjust your account balance and clear pending shares oldest-first,
-        without being counted as income or double-counted as expenses.
+        {mode === "ADVANCE_GIVEN"
+          ? "Money given reduces your selected account balance and does not appear as an expense or income."
+          : "Repayments adjust your account balance and clear pending balances oldest-first, without counting as income or expense."}
       </p>
 
       {error ? (
@@ -815,19 +1257,23 @@ function SettlementFormContent({
         </p>
       ) : null}
 
-      {isSettlementBlocked ? (
-        <p className="font-body text-body-xs text-text-secondary">
-          Save settlement is disabled because there is no pending shared-expense balance to settle.
-        </p>
-      ) : null}
-
       <Button
         type="submit"
         variant="primary"
-        disabled={submitting || isSettlementBlocked}
+        disabled={
+          submitting ||
+          isRepaymentBlocked ||
+          (exceedsAdvancePending && !allowOverpayment)
+        }
         className="w-full min-h-[48px]"
       >
-        <span>{submitting ? "Recording…" : "Save settlement"}</span>
+        <span>
+          {submitting
+            ? "Saving…"
+            : mode === "ADVANCE_GIVEN"
+            ? "Save money given"
+            : "Save settlement"}
+        </span>
       </Button>
     </form>
   );

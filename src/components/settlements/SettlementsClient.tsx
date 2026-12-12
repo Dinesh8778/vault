@@ -16,11 +16,9 @@ import type {
   SettlementsSummaryDTO,
 } from "@/services/settlements.service";
 import {
-  AdvanceFormModal,
-  type AdvanceSavedResult,
-} from "./AdvanceFormModal";
-import {
   SettlementFormSheet,
+  type RepaymentTargetType,
+  type SettlementModalMode,
   type SettlementSavedResult,
 } from "./SettlementFormSheet";
 
@@ -51,16 +49,12 @@ export function SettlementsClient({
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [presetPersonId, setPresetPersonId] = useState<string | undefined>();
-  const [presetDirection, setPresetDirection] = useState<"RECEIVED" | "PAID">(
-    "RECEIVED"
-  );
+  const [presetDirection, setPresetDirection] =
+    useState<SettlementModalMode>("RECEIVED");
+  const [presetRepaymentTarget, setPresetRepaymentTarget] = useState<
+    "AUTO" | RepaymentTargetType
+  >("AUTO");
   const [presetAmountPaise, setPresetAmountPaise] = useState<number | undefined>();
-
-  const [advanceModalOpen, setAdvanceModalOpen] = useState(false);
-  const [advanceModalMode, setAdvanceModalMode] = useState<
-    "MONEY_GIVEN" | "REPAYMENT_RECEIVED"
-  >("MONEY_GIVEN");
-  const [advancePersonId, setAdvancePersonId] = useState<string | undefined>();
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -93,33 +87,11 @@ export function SettlementsClient({
     targetPersonId?: string
   ) {
     setErrorMessage(null);
-    setAdvanceModalMode(mode);
-    setAdvancePersonId(targetPersonId);
-    setAdvanceModalOpen(true);
-  }
-
-  function handleAdvanceSaved(result: AdvanceSavedResult) {
-    void refreshData();
-    setErrorMessage(null);
-    if (result.kind === "ADVANCE_GIVEN") {
-      setStatusMessage(
-        `Advance given: ${formatInrFromPaise(result.amountPaise)} paid from ${
-          result.accountName
-        } to ${result.personName}. Excluded from expenses.`
-      );
-    } else {
-      const remText =
-        result.remainingPendingPaise > 0
-          ? `Remaining advance balance: ${formatInrFromPaise(
-              result.remainingPendingPaise
-            )}.`
-          : `Advance settled (₹0.00 remaining).`;
-      setStatusMessage(
-        `Advance repayment: ${formatInrFromPaise(result.amountPaise)} received into ${
-          result.accountName
-        } from ${result.personName}. ${remText}`
-      );
-    }
+    setPresetPersonId(targetPersonId);
+    setPresetDirection(mode === "MONEY_GIVEN" ? "ADVANCE_GIVEN" : "RECEIVED");
+    setPresetRepaymentTarget(mode === "REPAYMENT_RECEIVED" ? "ADVANCE" : "AUTO");
+    setPresetAmountPaise(undefined);
+    setSheetOpen(true);
   }
 
   async function handleUndoAdvance(id: string) {
@@ -153,6 +125,7 @@ export function SettlementsClient({
   function openNewSettlement() {
     setPresetPersonId(undefined);
     setPresetDirection("RECEIVED");
+    setPresetRepaymentTarget("AUTO");
     setPresetAmountPaise(undefined);
     setSheetOpen(true);
   }
@@ -163,6 +136,7 @@ export function SettlementsClient({
   ) {
     setPresetPersonId(item.personId);
     setPresetDirection(direction);
+    setPresetRepaymentTarget("SHARED_EXPENSE");
     setPresetAmountPaise(item.remainingPaise);
     setSheetOpen(true);
   }
@@ -170,6 +144,28 @@ export function SettlementsClient({
   function handleSettlementSaved(result?: SettlementSavedResult) {
     void refreshData();
     if (!result) return;
+    if (result.kind === "ADVANCE_GIVEN") {
+      setStatusMessage(
+        `Advance given: ${formatInrFromPaise(result.amountPaise)} paid from ${
+          result.accountName
+        } to ${result.personName}. Excluded from expenses and income.`
+      );
+      return;
+    }
+    if (result.kind === "ADVANCE_REPAYMENT") {
+      const statusLabel =
+        result.remainingPendingPaise > 0
+          ? `Remaining pending: ${formatInrFromPaise(
+              result.remainingPendingPaise
+            )}.`
+          : `Status: Settled`;
+      setStatusMessage(
+        `Advance repayment · ${formatInrFromPaise(
+          result.amountPaise
+        )} received into ${result.accountName} (${result.personName}). ${statusLabel}`
+      );
+      return;
+    }
     const remainingLabel =
       result.remainingPendingPaise > 0
         ? `Remaining balance: ${formatInrFromPaise(result.remainingPendingPaise)}.`
@@ -201,6 +197,13 @@ export function SettlementsClient({
       receivedPaise: pendingByPerson[item.personId]?.receivedPaise ?? 0,
       paidPaise: item.remainingPaise,
     };
+  }
+
+  const advancePendingByPerson: Record<string, number> = {};
+  for (const item of advancesSummary.advancesByPerson) {
+    if (item.remainingPaise > 0) {
+      advancePendingByPerson[item.personId] = item.remainingPaise;
+    }
   }
 
   function handlePersonCreated(person: PersonDTO) {
@@ -291,7 +294,7 @@ export function SettlementsClient({
             variant="secondary"
             onClick={() => openNewAdvance("MONEY_GIVEN")}
           >
-            <span>+ Add amount owed</span>
+            <span>+ Money given</span>
           </Button>
 
           <Button variant="primary" leadingIcon="add" onClick={openNewSettlement}>
@@ -514,7 +517,7 @@ export function SettlementsClient({
         <div className="px-xl py-lg border-b border-border flex flex-wrap items-center justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <span className="font-label text-label-xs uppercase text-text-secondary">
-              ADVANCES / MONEY GIVEN (EXCLUDED FROM EXPENSES &amp; INCOME)
+              YOU ARE OWED · ADVANCES / MONEY GIVEN (EXCLUDED FROM EXPENSES &amp; INCOME)
             </span>
             <span className="font-mono text-headline-md text-strong-accent tabular-nums">
               {formatInrFromPaise(advancesSummary.totalAdvancesOwedPaise)}
@@ -556,9 +559,14 @@ export function SettlementsClient({
                     <span className="font-title text-title-md text-on-surface">
                       {adv.personName}
                     </span>
-                    <Badge variant="info">Advance</Badge>
+                    <Badge variant="info">ADVANCE GIVEN</Badge>
                     <StatusBadge status={adv.status} />
                   </div>
+                  <span className="font-mono text-mono-sm text-strong-accent tabular-nums">
+                    {adv.remainingPaise > 0
+                      ? `${formatInrFromPaise(adv.remainingPaise)} pending`
+                      : "Settled"}
+                  </span>
                   <span className="font-body text-body-sm text-text-secondary">
                     Advance given · {formatDateFull(adv.occurredAt)} · Paid from{" "}
                     {adv.accountName}
@@ -617,13 +625,16 @@ export function SettlementsClient({
                     <span className="font-body text-body-md font-medium text-on-surface">
                       {rep.personName}
                     </span>
-                    <Badge variant="success">Advance repayment</Badge>
+                    <Badge variant={rep.status === "SETTLED" ? "success" : "info"}>
+                      Status: {rep.status === "SETTLED" ? "Settled" : "Partial"}
+                    </Badge>
                     <Badge variant="neutral">
                       {rep.paymentMethod === "CASH" ? "Cash" : "UPI"}
                     </Badge>
                   </div>
                   <span className="font-body text-body-sm text-text-secondary">
-                    {formatDateFull(rep.occurredAt)} · Received into {rep.accountName}
+                    Advance repayment · {formatInrFromPaise(rep.amountPaise)} received into{" "}
+                    {rep.accountName} · {formatDateFull(rep.occurredAt)}
                     {rep.overpaymentPaise > 0
                       ? ` · Overpayment: ${formatInrFromPaise(rep.overpaymentPaise)}`
                       : ""}
@@ -710,23 +721,13 @@ export function SettlementsClient({
         people={people}
         accounts={accounts}
         pendingByPerson={pendingByPerson}
+        advancePendingByPerson={advancePendingByPerson}
         defaultPersonId={presetPersonId}
         defaultDirection={presetDirection}
+        defaultRepaymentTarget={presetRepaymentTarget}
         defaultAmountPaise={presetAmountPaise}
         onPersonCreated={handlePersonCreated}
         onSaved={handleSettlementSaved}
-      />
-
-      <AdvanceFormModal
-        open={advanceModalOpen}
-        onClose={() => setAdvanceModalOpen(false)}
-        people={people}
-        accounts={accounts}
-        advancesByPerson={advancesSummary.advancesByPerson}
-        defaultMode={advanceModalMode}
-        defaultPersonId={advancePersonId}
-        onPersonCreated={handlePersonCreated}
-        onSaved={handleAdvanceSaved}
       />
     </VaultShell>
   );
