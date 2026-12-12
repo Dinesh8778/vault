@@ -10,20 +10,16 @@ import { VAULT_NAV_ITEMS } from "./navigation";
 export interface MobileBottomNavProps {
   activeId?: string;
   onQuickAdd?: () => void;
-  onLockVault: () => void;
-  locking?: boolean;
 }
 
 export function MobileBottomNav({
   activeId = "overview",
   onQuickAdd,
-  onLockVault,
-  locking = false,
 }: MobileBottomNavProps) {
   const [moreOpen, setMoreOpen] = useState(false);
 
   const secondaryItems = VAULT_NAV_ITEMS.filter((item) =>
-    ["accounts", "trips", "settings"].includes(item.id)
+    ["accounts", "settings"].includes(item.id)
   );
 
   return (
@@ -97,72 +93,34 @@ export function MobileBottomNav({
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
         title="More"
-        headerRight={
-          <span className="font-label text-label-xs uppercase text-strong-accent">
-            PRIVATE MODE ON
-          </span>
-        }
       >
         <div className="grid grid-cols-2 gap-sm">
-          {secondaryItems.map((item) =>
-            item.enabled ? (
-              <Link
-                key={item.id}
-                href={item.href}
-                prefetch={false}
-                onClick={() => setMoreOpen(false)}
-                className={`p-md rounded bg-surface-raised border border-border flex items-center justify-between gap-sm text-on-surface min-h-[48px] hover:bg-surface-hover ${
-                  item.id === "settings" ? "col-span-2" : ""
-                }`}
-              >
-                <span className="flex items-center gap-sm">
-                  <MaterialIcon
-                    name={item.icon}
-                    size={18}
-                    className={item.id === activeId ? "text-strong-accent" : "text-text-secondary"}
-                  />
-                  <span className="font-body text-body-sm">{item.label}</span>
-                </span>
+          {secondaryItems.map((item) => (
+            <Link
+              key={item.id}
+              href={item.href}
+              prefetch={false}
+              onClick={() => setMoreOpen(false)}
+              className="p-md rounded bg-surface-raised border border-border flex items-center justify-between gap-sm text-on-surface min-h-[48px] hover:bg-surface-hover"
+            >
+              <span className="flex items-center gap-sm">
                 <MaterialIcon
-                  name="chevron_right"
+                  name={item.icon}
                   size={18}
-                  className="text-text-secondary"
+                  className={item.id === activeId ? "text-strong-accent" : "text-text-secondary"}
                 />
-              </Link>
-            ) : (
-              <div
-                key={item.id}
-                aria-disabled="true"
-                className="p-md rounded bg-surface-raised border border-border flex items-center justify-between gap-sm text-text-muted min-h-[48px]"
-              >
-                <span className="flex items-center gap-sm">
-                  <MaterialIcon name={item.icon} size={18} className="text-text-muted" />
-                  <span className="font-body text-body-sm">{item.label}</span>
-                </span>
-                <span className="font-label text-label-xs uppercase text-text-muted">
-                  {item.phaseHint}
-                </span>
-              </div>
-            )
-          )}
+                <span className="font-body text-body-sm">{item.label}</span>
+              </span>
+              <MaterialIcon
+                name="chevron_right"
+                size={18}
+                className="text-text-secondary"
+              />
+            </Link>
+          ))}
         </div>
 
         <ThemeToggle variant="row" />
-
-        <button
-          type="button"
-          onClick={onLockVault}
-          disabled={locking}
-          className="w-full p-md rounded bg-surface-raised border border-border flex items-center justify-between text-on-surface hover:bg-surface-hover min-h-[48px] transition-colors duration-state-change"
-        >
-          <span className="flex items-center gap-sm">
-            <MaterialIcon name="lock" size={18} className="text-strong-accent" />
-            <span className="font-body text-body-sm">
-              {locking ? "Locking VAULT..." : "Lock VAULT"}
-            </span>
-          </span>
-          <MaterialIcon name="chevron_right" size={18} className="text-text-secondary" />
-        </button>
       </BottomSheet>
     </>
   );

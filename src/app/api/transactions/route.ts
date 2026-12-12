@@ -21,6 +21,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const parsed = transactionListQuerySchema.safeParse({
     month: searchParams.get("month") ?? undefined,
+    type: searchParams.get("type") ?? undefined,
     accountId: searchParams.get("accountId") ?? undefined,
     categoryId: searchParams.get("categoryId") ?? undefined,
     limit: searchParams.get("limit") ?? undefined,

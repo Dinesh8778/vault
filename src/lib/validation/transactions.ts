@@ -70,6 +70,7 @@ const customShareItemSchema = z
 
 export const transactionListQuerySchema = z.object({
   month: monthParamSchema.optional(),
+  type: transactionTypeSchema.optional(),
   accountId: z.string().trim().min(1).optional(),
   categoryId: z.string().trim().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(25),

@@ -13,7 +13,7 @@ import { MobileTopBar } from "./MobileTopBar";
 
 export interface VaultShellProps {
   activeNavId?: string;
-  ownerInitials: string;
+  ownerInitials?: string;
   month?: string;
   monthLabel: string;
   monthShortLabel: string;
@@ -28,7 +28,6 @@ export interface VaultShellProps {
 
 export function VaultShell({
   activeNavId = "overview",
-  ownerInitials,
   month,
   monthLabel,
   monthShortLabel,
@@ -48,7 +47,6 @@ export function VaultShell({
     if (pathname.startsWith("/transactions")) return "transactions";
     if (pathname.startsWith("/accounts")) return "accounts";
     if (pathname.startsWith("/settlements")) return "settlements";
-    if (pathname.startsWith("/trips")) return "trips";
     if (pathname.startsWith("/settings")) return "settings";
     return activeNavId;
   })();
@@ -114,11 +112,7 @@ export function VaultShell({
 
   return (
     <div className="min-h-[100dvh] md:h-[100dvh] md:overflow-hidden flex bg-background text-on-background">
-      <DesktopSidebar
-        activeId={resolvedActiveNavId}
-        onLockVault={handleLockVault}
-        locking={locking}
-      />
+      <DesktopSidebar activeId={resolvedActiveNavId} />
 
       <div
         data-main-scroll="true"
@@ -129,7 +123,6 @@ export function VaultShell({
           monthLabel={monthLabel}
           onMonthChange={onMonthChange}
           onQuickAdd={() => void handleOpenQuickAdd()}
-          ownerInitials={ownerInitials}
           onLockVault={handleLockVault}
           locking={locking}
         />
@@ -138,7 +131,6 @@ export function VaultShell({
           month={month}
           monthShortLabel={monthShortLabel}
           onMonthChange={onMonthChange}
-          ownerInitials={ownerInitials}
           onLockVault={handleLockVault}
           locking={locking}
         />
@@ -151,8 +143,6 @@ export function VaultShell({
       <MobileBottomNav
         activeId={resolvedActiveNavId}
         onQuickAdd={() => void handleOpenQuickAdd()}
-        onLockVault={handleLockVault}
-        locking={locking}
       />
 
       {!onQuickAddOverride ? (

@@ -25,6 +25,12 @@ export default async function TransactionsPage() {
       totalTransferPaise: 0,
       transactionCount: 0,
     },
+    typeCounts: {
+      all: 0,
+      expense: 0,
+      income: 0,
+      transfer: 0,
+    },
     nextCursor: null,
   };
   let accounts: Awaited<ReturnType<typeof listAccountsWithBalances>>["accounts"] = [];
@@ -53,6 +59,7 @@ export default async function TransactionsPage() {
       initialMonth={currentMonth}
       initialTransactions={ledger.transactions}
       initialTotals={ledger.totals}
+      initialTypeCounts={ledger.typeCounts}
       initialNextCursor={ledger.nextCursor}
       initialAccounts={accounts}
       initialCategories={categories}

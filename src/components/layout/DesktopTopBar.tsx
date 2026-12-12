@@ -9,7 +9,6 @@ export interface DesktopTopBarProps {
   monthLabel: string;
   onMonthChange?: (nextMonth: string) => void;
   onQuickAdd?: () => void;
-  ownerInitials: string;
   onLockVault: () => void;
   locking?: boolean;
 }
@@ -19,7 +18,6 @@ export function DesktopTopBar({
   monthLabel,
   onMonthChange,
   onQuickAdd,
-  ownerInitials,
   onLockVault,
   locking = false,
 }: DesktopTopBarProps) {
@@ -51,35 +49,28 @@ export function DesktopTopBar({
         <Badge variant="info">LEDGER</Badge>
       </div>
 
-      <div className="flex items-center gap-md">
+      <div className="flex items-center gap-sm shrink-0">
         <button
           type="button"
           onClick={onQuickAdd}
-          className="inline-flex items-center gap-xs bg-primary text-on-primary font-body text-label-md font-semibold px-md py-sm rounded hover:bg-primary-dark active:scale-[0.99] transition-colors duration-state-change min-h-[44px]"
+          className="inline-flex items-center justify-center gap-xs bg-primary text-on-primary border border-primary font-body text-label-md font-semibold px-md h-[44px] rounded hover:bg-primary-dark active:scale-[0.99] transition-colors duration-state-change whitespace-nowrap shrink-0 leading-none box-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2"
         >
           <MaterialIcon name="add" size={18} />
           <span>Quick Add</span>
         </button>
 
-        <div className="flex items-center gap-sm pl-sm border-l border-border">
-          <ThemeToggle variant="topbar" />
-          <div
-            className="w-[34px] h-[34px] rounded bg-surface-raised border border-border flex items-center justify-center text-on-surface font-headline text-label-md"
-            title="Owner profile"
-          >
-            {ownerInitials}
-          </div>
-          <button
-            type="button"
-            onClick={onLockVault}
-            disabled={locking}
-            aria-label="Lock VAULT"
-            title="Lock VAULT"
-            className="w-[44px] h-[44px] rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface hover:bg-surface-hover flex items-center justify-center transition-colors duration-state-change"
-          >
-            <MaterialIcon name="lock" size={16} />
-          </button>
-        </div>
+        <ThemeToggle variant="topbar" />
+
+        <button
+          type="button"
+          onClick={onLockVault}
+          disabled={locking}
+          aria-label="Lock VAULT"
+          title="Lock VAULT"
+          className="w-[44px] h-[44px] shrink-0 rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface hover:bg-surface-hover inline-flex items-center justify-center leading-none box-border transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2"
+        >
+          <MaterialIcon name="lock" size={18} />
+        </button>
       </div>
     </header>
   );

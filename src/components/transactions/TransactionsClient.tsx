@@ -19,7 +19,12 @@ import { formatInrFromPaise } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
-import type { TransactionDTO } from "@/services/transactions.service";
+import type {
+  TransactionDTO,
+  TransactionTypeCounts,
+} from "@/services/transactions.service";
+
+type TransactionTypeFilter = "ALL" | "EXPENSE" | "INCOME" | "TRANSFER";
 
 export interface TransactionsClientProps {
   initialMonth: string;
@@ -31,6 +36,7 @@ export interface TransactionsClientProps {
     totalTransferPaise: number;
     transactionCount: number;
   };
+  initialTypeCounts?: TransactionTypeCounts;
   initialNextCursor: string | null;
   initialAccounts: AccountWithBalanceDTO[];
   initialCategories: CategoryDTO[];
@@ -42,6 +48,7 @@ export function TransactionsClient({
   initialMonth,
   initialTransactions,
   initialTotals,
+  initialTypeCounts,
   initialNextCursor,
   initialAccounts,
   initialCategories,
@@ -49,11 +56,20 @@ export function TransactionsClient({
   ownerInitials,
 }: TransactionsClientProps) {
   const [month, setMonth] = useState(initialMonth);
+  const [typeFilter, setTypeFilter] = useState<TransactionTypeFilter>("ALL");
   const [accountId, setAccountId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [transactions, setTransactions] =
     useState<TransactionDTO[]>(initialTransactions);
   const [totals, setTotals] = useState(initialTotals);
+  const [typeCounts, setTypeCounts] = useState<TransactionTypeCounts>(
+    initialTypeCounts ?? {
+      all: initialTotals.transactionCount,
+      expense: 0,
+      income: 0,
+      transfer: 0,
+    }
+  );
   const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
   const [accounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
   const [categories] = useState<CategoryDTO[]>(initialCategories);
@@ -70,6 +86,7 @@ export function TransactionsClient({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const deleteDialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
   const closeDeleteModal = useCallback(() => {
     if (deleting) return;
@@ -157,7 +174,7 @@ export function TransactionsClient({
       setDeleteTarget(null);
       setDeleteError(null);
       setToastMessage("Transaction deleted and moved to history.");
-      await fetchLedger({ month, accountId, categoryId });
+      await fetchLedger({ month, typeFilter, accountId, categoryId });
       router.refresh();
     } catch {
       setDeleteError("Network error while deleting transaction.");
@@ -167,46 +184,79 @@ export function TransactionsClient({
   }
 
   async function fetchLedger(
-    nextFilters: { month: string; accountId: string; categoryId: string },
+    nextFilters: {
+      month: string;
+      typeFilter: TransactionTypeFilter;
+      accountId: string;
+      categoryId: string;
+    },
     cursor?: string
   ) {
+    if (!cursor) {
+      fetchAbortRef.current?.abort();
+    }
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
     setLoading(true);
     try {
       const params = new URLSearchParams();
       if (nextFilters.month) params.set("month", nextFilters.month);
+      if (nextFilters.typeFilter !== "ALL") {
+        params.set("type", nextFilters.typeFilter);
+      }
       if (nextFilters.accountId) params.set("accountId", nextFilters.accountId);
       if (nextFilters.categoryId) params.set("categoryId", nextFilters.categoryId);
       params.set("limit", "25");
       if (cursor) params.set("cursor", cursor);
 
-      const txRes = await fetch(`/api/transactions?${params.toString()}`);
+      const txRes = await fetch(`/api/transactions?${params.toString()}`, {
+        signal: controller.signal,
+      });
 
       if (txRes.ok) {
         const data = (await txRes.json()) as {
           transactions: TransactionDTO[];
           totals: typeof initialTotals;
+          typeCounts?: TransactionTypeCounts;
           nextCursor: string | null;
         };
         setTransactions((prev) =>
           cursor ? [...prev, ...data.transactions] : data.transactions
         );
         setTotals(data.totals);
+        if (data.typeCounts) {
+          setTypeCounts(data.typeCounts);
+        }
         setNextCursor(data.nextCursor);
       }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
+      throw error;
     } finally {
-      setLoading(false);
+      if (fetchAbortRef.current === controller) {
+        setLoading(false);
+      }
     }
   }
 
   function applyFilters(
-    next: Partial<{ month: string; accountId: string; categoryId: string }>
+    next: Partial<{
+      month: string;
+      typeFilter: TransactionTypeFilter;
+      accountId: string;
+      categoryId: string;
+    }>
   ) {
     const updated = {
       month: next.month ?? month,
+      typeFilter: next.typeFilter ?? typeFilter,
       accountId: next.accountId ?? accountId,
       categoryId: next.categoryId ?? categoryId,
     };
     setMonth(updated.month);
+    setTypeFilter(updated.typeFilter);
     setAccountId(updated.accountId);
     setCategoryId(updated.categoryId);
     void fetchLedger(updated);
@@ -223,7 +273,7 @@ export function TransactionsClient({
   }
 
   const groupedByDate = groupTransactionsByDate(transactions);
-  const hasFilters = Boolean(accountId || categoryId);
+  const hasFilters = Boolean(accountId || categoryId || typeFilter !== "ALL");
   const exportQuery = new URLSearchParams();
   if (month) exportQuery.set("month", month);
   if (accountId) exportQuery.set("accountId", accountId);
@@ -267,8 +317,74 @@ export function TransactionsClient({
         </div>
       </div>
 
-      {/* Filters Bar: strictly Month, Account, Category */}
+      {/* Filters Bar: Type Tabs + Month, Account, Category */}
       <section className="bg-surface border border-border rounded-lg p-md flex flex-col gap-md">
+        <div
+          role="tablist"
+          aria-label="Transaction type"
+          className="flex flex-wrap items-center gap-xs border-b border-border pb-md"
+        >
+          {(
+            [
+              {
+                id: "ALL",
+                label: "All",
+                count: typeCounts.all,
+                activeClass:
+                  "bg-surface-hover border-strong-accent/60 text-on-surface",
+                countClass: "text-text-secondary",
+              },
+              {
+                id: "EXPENSE",
+                label: "Expenses",
+                count: typeCounts.expense,
+                activeClass: "bg-negative-bg border-negative/50 text-negative",
+                countClass: "text-negative",
+              },
+              {
+                id: "INCOME",
+                label: "Income",
+                count: typeCounts.income,
+                activeClass:
+                  "bg-strong-accent/15 border-strong-accent/50 text-strong-accent",
+                countClass: "text-strong-accent",
+              },
+              {
+                id: "TRANSFER",
+                label: "Transfers",
+                count: typeCounts.transfer,
+                activeClass: "bg-info/15 border-info/50 text-info",
+                countClass: "text-info",
+              },
+            ] as const
+          ).map((tab) => {
+            const active = typeFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => applyFilters({ typeFilter: tab.id })}
+                className={`inline-flex items-center justify-center gap-sm px-md min-h-[44px] rounded border font-label text-label-sm transition-colors duration-state-change cursor-pointer ${
+                  active
+                    ? tab.activeClass
+                    : "bg-surface-raised border-border text-text-secondary hover:text-on-surface hover:bg-surface-hover"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`font-mono text-mono-xs tabular-nums ${
+                    active ? "text-current" : tab.countClass
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-md border-b border-border pb-md">
           <div className="flex flex-wrap items-center gap-sm">
             <label className="flex items-center gap-xs bg-surface-raised border border-border rounded px-md text-body-sm text-on-surface min-h-[44px]">
@@ -317,7 +433,9 @@ export function TransactionsClient({
             {hasFilters ? (
               <Button
                 variant="tertiary"
-                onClick={() => applyFilters({ accountId: "", categoryId: "" })}
+                onClick={() =>
+                  applyFilters({ typeFilter: "ALL", accountId: "", categoryId: "" })
+                }
               >
                 <span>Reset</span>
               </Button>
@@ -327,6 +445,18 @@ export function TransactionsClient({
           <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
             {loading
               ? "Refreshing…"
+              : typeFilter === "EXPENSE"
+              ? `Expenses (${totals.transactionCount}): ${formatInrFromPaise(
+                  totals.totalExpensePaise
+                )}`
+              : typeFilter === "INCOME"
+              ? `Income (${totals.transactionCount}): ${formatInrFromPaise(
+                  totals.totalIncomePaise
+                )}`
+              : typeFilter === "TRANSFER"
+              ? `Transfers Excl. (${totals.transactionCount}): ${formatInrFromPaise(
+                  totals.totalTransferPaise
+                )}`
               : `Net: ${formatInrFromPaise(totals.netCashflowPaise, {
                   showPositiveSign: true,
                 })}`}
@@ -335,7 +465,11 @@ export function TransactionsClient({
 
         {/* Totals Strip */}
         <div className="grid grid-cols-3 gap-md text-body-sm">
-          <div className="flex flex-col gap-xs">
+          <div
+            className={`flex flex-col gap-xs ${
+              typeFilter !== "ALL" && typeFilter !== "INCOME" ? "opacity-50" : ""
+            }`}
+          >
             <span className="font-label text-label-xs uppercase text-text-secondary">
               INCOME
             </span>
@@ -343,7 +477,11 @@ export function TransactionsClient({
               {formatInrFromPaise(totals.totalIncomePaise)}
             </span>
           </div>
-          <div className="flex flex-col gap-xs">
+          <div
+            className={`flex flex-col gap-xs ${
+              typeFilter !== "ALL" && typeFilter !== "EXPENSE" ? "opacity-50" : ""
+            }`}
+          >
             <span className="font-label text-label-xs uppercase text-text-secondary">
               PERSONAL SPEND
             </span>
@@ -351,7 +489,11 @@ export function TransactionsClient({
               {formatInrFromPaise(totals.totalExpensePaise)}
             </span>
           </div>
-          <div className="flex flex-col gap-xs">
+          <div
+            className={`flex flex-col gap-xs ${
+              typeFilter !== "ALL" && typeFilter !== "TRANSFER" ? "opacity-50" : ""
+            }`}
+          >
             <span className="font-label text-label-xs uppercase text-text-secondary">
               TRANSFERS (EXCL.)
             </span>
@@ -370,7 +512,7 @@ export function TransactionsClient({
           </h2>
           <p className="font-body text-body-sm text-text-secondary">
             Record an expense, income, or transfer for {formatMonthLong(month)} or adjust
-            your month, account, or category filter.
+            your type, month, account, or category filter.
           </p>
           <Button variant="primary" leadingIcon="add" onClick={openCreate}>
             <span>Add transaction</span>
@@ -419,7 +561,6 @@ export function TransactionsClient({
                       tx.fromPlace && tx.toPlace
                         ? `${tx.fromPlace} → ${tx.toPlace}`
                         : null,
-                      tx.tripName,
                       tx.isShared && tx.mySharePaise !== null
                         ? `My share: ${formatInrFromPaise(tx.mySharePaise)}`
                         : null,
@@ -677,7 +818,10 @@ export function TransactionsClient({
                   variant="secondary"
                   disabled={loading}
                   onClick={() =>
-                    void fetchLedger({ month, accountId, categoryId }, nextCursor)
+                    void fetchLedger(
+                      { month, typeFilter, accountId, categoryId },
+                      nextCursor
+                    )
                   }
                 >
                   <span>
@@ -700,7 +844,7 @@ export function TransactionsClient({
         people={people}
         initialTransaction={editingTx}
         onSaved={() => {
-          void fetchLedger({ month, accountId, categoryId });
+          void fetchLedger({ month, typeFilter, accountId, categoryId });
           router.refresh();
         }}
       />

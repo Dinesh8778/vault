@@ -174,6 +174,13 @@ function buildWhereClause(filters: {
   return { AND: andConditions };
 }
 
+export interface TransactionTypeCounts {
+  all: number;
+  expense: number;
+  income: number;
+  transfer: number;
+}
+
 export async function listTransactions(query: TransactionListQuery): Promise<{
   transactions: TransactionDTO[];
   totals: {
@@ -183,15 +190,20 @@ export async function listTransactions(query: TransactionListQuery): Promise<{
     totalTransferPaise: number;
     transactionCount: number;
   };
+  typeCounts: TransactionTypeCounts;
   nextCursor: string | null;
 }> {
-  const where = buildWhereClause({
+  const baseWhere = buildWhereClause({
     month: query.month,
     accountId: query.accountId,
     categoryId: query.categoryId,
   });
 
-  const [rows, allMatchingForTotals] = await Promise.all([
+  const where: Prisma.TransactionWhereInput = query.type
+    ? { AND: [baseWhere, { type: query.type }] }
+    : baseWhere;
+
+  const [rows, allMatchingForTotals, groupedCounts] = await Promise.all([
     prisma.transaction.findMany({
       where,
       include: transactionInclude,
@@ -214,7 +226,26 @@ export async function listTransactions(query: TransactionListQuery): Promise<{
         isDeleted: true,
       },
     }),
+    prisma.transaction.groupBy({
+      by: ["type"],
+      where: baseWhere,
+      _count: { _all: true },
+    }),
   ]);
+
+  const typeCounts: TransactionTypeCounts = {
+    all: 0,
+    expense: 0,
+    income: 0,
+    transfer: 0,
+  };
+  for (const row of groupedCounts) {
+    const count = row._count._all;
+    typeCounts.all += count;
+    if (row.type === "EXPENSE") typeCounts.expense = count;
+    else if (row.type === "INCOME") typeCounts.income = count;
+    else if (row.type === "TRANSFER") typeCounts.transfer = count;
+  }
 
   const hasMore = rows.length > query.limit;
   const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
@@ -231,6 +262,7 @@ export async function listTransactions(query: TransactionListQuery): Promise<{
       totalTransferPaise: paiseToSafeNumber(totals.totalTransferPaise),
       transactionCount: totals.transactionCount,
     },
+    typeCounts,
     nextCursor,
   };
 }

@@ -69,7 +69,7 @@ export function ThemeToggle({
         onClick={handleToggle}
         aria-label={`Switch to ${nextTheme} theme`}
         title={`Theme: ${isLight ? "Light" : "Dark"} (switch to ${nextTheme})`}
-        className={`w-[44px] h-[44px] rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface hover:bg-surface-hover inline-flex items-center justify-center transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2 ${className}`.trim()}
+        className={`w-[44px] h-[44px] shrink-0 rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface hover:bg-surface-hover inline-flex items-center justify-center leading-none box-border transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2 ${className}`.trim()}
       >
         <MaterialIcon name={icon} size={18} />
       </button>
@@ -103,7 +103,7 @@ export function ThemeToggle({
       onClick={handleToggle}
       aria-label={`Switch to ${nextTheme} theme`}
       title={`Current theme: ${isLight ? "Light" : "Dark"}. Click to switch to ${nextTheme}.`}
-      className={`inline-flex items-center justify-center gap-xs bg-surface-raised border border-border rounded px-sm py-xs min-h-[44px] min-w-[44px] text-text-secondary hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2 ${className}`.trim()}
+      className={`inline-flex items-center justify-center gap-xs bg-surface-raised border border-border rounded px-md h-[44px] min-w-[44px] leading-none box-border whitespace-nowrap shrink-0 text-text-secondary hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2 ${className}`.trim()}
     >
       <MaterialIcon name={icon} size={16} />
       <span className="font-label text-label-xs uppercase">{label}</span>

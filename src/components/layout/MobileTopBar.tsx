@@ -9,7 +9,6 @@ export interface MobileTopBarProps {
   month?: string;
   monthShortLabel: string;
   onMonthChange?: (nextMonth: string) => void;
-  ownerInitials: string;
   onLockVault: () => void;
   locking?: boolean;
 }
@@ -18,7 +17,6 @@ export function MobileTopBar({
   month,
   monthShortLabel,
   onMonthChange,
-  ownerInitials,
   onLockVault,
   locking = false,
 }: MobileTopBarProps) {
@@ -38,7 +36,7 @@ export function MobileTopBar({
 
       <div className="flex items-center gap-xs shrink-0">
         {onMonthChange && month ? (
-          <label className="relative inline-flex items-center gap-xs bg-surface border border-border rounded px-sm py-sm text-body-sm text-on-surface min-h-[44px] cursor-pointer whitespace-nowrap">
+          <label className="relative inline-flex items-center gap-xs bg-surface-raised border border-border rounded px-sm h-[44px] text-body-sm text-on-surface cursor-pointer whitespace-nowrap box-border">
             <span className="font-label text-label-md whitespace-nowrap">{monthShortLabel}</span>
             <input
               type="month"
@@ -52,23 +50,19 @@ export function MobileTopBar({
             <MaterialIcon name="expand_more" size={16} className="text-text-secondary shrink-0" />
           </label>
         ) : (
-          <div className="inline-flex items-center gap-xs bg-surface border border-border rounded px-sm py-sm text-body-sm text-on-surface min-h-[44px] whitespace-nowrap">
+          <div className="inline-flex items-center gap-xs bg-surface-raised border border-border rounded px-sm h-[44px] text-body-sm text-on-surface whitespace-nowrap box-border">
             <span className="font-label text-label-md whitespace-nowrap">{monthShortLabel}</span>
           </div>
         )}
 
         <ThemeToggle variant="icon" />
 
-        <div className="w-[36px] h-[36px] shrink-0 rounded bg-surface-raised border border-border flex items-center justify-center font-headline text-label-md text-on-surface">
-          {ownerInitials}
-        </div>
-
         <button
           type="button"
           onClick={onLockVault}
           disabled={locking}
           aria-label="Lock VAULT"
-          className="w-[44px] h-[44px] rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface flex items-center justify-center"
+          className="w-[44px] h-[44px] shrink-0 rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface hover:bg-surface-hover inline-flex items-center justify-center leading-none box-border transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2"
         >
           <MaterialIcon name="lock" size={18} />
         </button>

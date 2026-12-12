@@ -5,7 +5,6 @@ export interface VaultNavItem {
   href: string;
   icon: string;
   enabled: boolean;
-  phaseHint?: string;
 }
 
 export const VAULT_NAV_ITEMS: ReadonlyArray<VaultNavItem> = [
@@ -38,13 +37,6 @@ export const VAULT_NAV_ITEMS: ReadonlyArray<VaultNavItem> = [
     mobileLabel: "Settle",
     href: "/settlements",
     icon: "handshake",
-    enabled: true,
-  },
-  {
-    id: "trips",
-    label: "Trips & Events",
-    href: "/trips",
-    icon: "commute",
     enabled: true,
   },
   {

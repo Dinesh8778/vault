@@ -329,12 +329,12 @@ export function TransactionDetailClient({
         ) : null}
 
         {/* Enriched Travel, Place & Workbook Source Context */}
-        {tx.fromPlace || tx.toPlace || tx.place || tx.tripName ? (
+        {tx.fromPlace || tx.toPlace || tx.place ? (
           <section className="bg-surface border border-border rounded-lg p-xl flex flex-col gap-md">
             <span className="font-label text-label-xs uppercase text-text-secondary">
               TRAVEL & LOCATION DETAILS
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-md">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
               {tx.fromPlace || tx.toPlace ? (
                 <div className="flex flex-col gap-xs">
                   <span className="font-label text-label-xs uppercase text-text-secondary">
@@ -352,16 +352,6 @@ export function TransactionDetailClient({
                   </span>
                   <span className="font-body text-body-md text-on-surface">
                     {tx.place}
-                  </span>
-                </div>
-              ) : null}
-              {tx.tripName ? (
-                <div className="flex flex-col gap-xs">
-                  <span className="font-label text-label-xs uppercase text-text-secondary">
-                    Trip / Event
-                  </span>
-                  <span className="font-body text-body-md text-on-surface">
-                    {tx.tripName}
                   </span>
                 </div>
               ) : null}
