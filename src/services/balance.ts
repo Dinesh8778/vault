@@ -297,6 +297,24 @@ export function validateTransactionCategoryAssignment(params: {
         `Subcategory "${subcategory.name}" does not belong to category "${category.name}".`
       );
     }
+    if (subcategory.kind !== "BOTH" && subcategory.kind !== type) {
+      throw new ServiceError(
+        400,
+        "SUBCATEGORY_KIND_MISMATCH",
+        `Subcategory "${subcategory.name}" (${subcategory.kind}) cannot be used for ${type} transactions.`
+      );
+    }
+    if (
+      category.kind !== "BOTH" &&
+      subcategory.kind !== "BOTH" &&
+      subcategory.kind !== category.kind
+    ) {
+      throw new ServiceError(
+        400,
+        "SUBCATEGORY_KIND_MISMATCH",
+        `Subcategory "${subcategory.name}" (${subcategory.kind}) does not match parent "${category.name}" (${category.kind}).`
+      );
+    }
   }
 }
 

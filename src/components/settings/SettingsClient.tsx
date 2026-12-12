@@ -36,7 +36,7 @@ export function SettingsClient({
   const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
   const [categories, setCategories] = useState<CategoryDTO[]>(initialCategories);
   const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
-  const [kindFilter, setKindFilter] = useState<"ALL" | "EXPENSE" | "INCOME">("ALL");
+  const [kindFilter, setKindFilter] = useState<"EXPENSE" | "INCOME">("EXPENSE");
 
   // Category/Subcategory Drawer state
   const [catModalOpen, setCatModalOpen] = useState(false);
@@ -45,6 +45,7 @@ export function SettingsClient({
   const [catName, setCatName] = useState("");
   const [catKind, setCatKind] = useState<"EXPENSE" | "INCOME" | "BOTH">("EXPENSE");
   const [catError, setCatError] = useState<string | null>(null);
+  const [catActionError, setCatActionError] = useState<string | null>(null);
   const [catSaving, setCatSaving] = useState(false);
 
   // Account Drawer state
@@ -99,8 +100,9 @@ export function SettingsClient({
     setEditingCat(null);
     setParentForNew(null);
     setCatName("");
-    setCatKind("EXPENSE");
+    setCatKind(kindFilter);
     setCatError(null);
+    setCatActionError(null);
     setCatModalOpen(true);
   }
 
@@ -110,6 +112,7 @@ export function SettingsClient({
     setCatName("");
     setCatKind(parent.kind);
     setCatError(null);
+    setCatActionError(null);
     setCatModalOpen(true);
   }
 
@@ -119,6 +122,7 @@ export function SettingsClient({
     setCatName(cat.name);
     setCatKind(cat.kind);
     setCatError(null);
+    setCatActionError(null);
     setCatModalOpen(true);
   }
 
@@ -165,12 +169,32 @@ export function SettingsClient({
   }
 
   async function toggleCategoryActive(cat: CategoryDTO) {
+    setCatActionError(null);
     await fetch(`/api/categories/${cat.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isActive: !cat.isActive }),
     });
     await refreshAll();
+  }
+
+  async function handleDeleteCategory(cat: CategoryDTO) {
+    setCatActionError(null);
+    try {
+      const res = await fetch(`/api/categories/${cat.id}`, {
+        method: "DELETE",
+      });
+      const json = (await res.json()) as { error?: { message?: string } };
+      if (!res.ok) {
+        setCatActionError(
+          json.error?.message ?? `Could not delete "${cat.name}".`
+        );
+        return;
+      }
+      await refreshAll();
+    } catch {
+      setCatActionError("Network error while deleting category.");
+    }
   }
 
   function openEditAccount(acc: AccountWithBalanceDTO) {
@@ -337,10 +361,9 @@ export function SettingsClient({
     await refreshAll();
   }
 
-  const filteredCategories = categories.filter((c) => {
-    if (kindFilter === "ALL") return true;
-    return c.kind === "BOTH" || c.kind === kindFilter;
-  });
+  const filteredCategories = categories.filter(
+    (c) => c.kind === "BOTH" || c.kind === kindFilter
+  );
 
   return (
     <VaultShell
@@ -583,19 +606,28 @@ export function SettingsClient({
               <span className="font-label text-label-xs uppercase text-text-secondary">
                 CATEGORIES &amp; SUBCATEGORIES
               </span>
-              <div className="flex items-center gap-xs pt-xs">
-                {(["ALL", "EXPENSE", "INCOME"] as const).map((tab) => (
+              <div
+                role="tablist"
+                aria-label="Category type"
+                className="flex items-center gap-xs pt-xs"
+              >
+                {(["EXPENSE", "INCOME"] as const).map((tab) => (
                   <button
                     key={tab}
                     type="button"
-                    onClick={() => setKindFilter(tab)}
+                    role="tab"
+                    aria-selected={kindFilter === tab}
+                    onClick={() => {
+                      setKindFilter(tab);
+                      setCatActionError(null);
+                    }}
                     className={
                       kindFilter === tab
                         ? "px-md py-xs min-w-[44px] min-h-[44px] rounded bg-surface-raised border border-strong-accent text-strong-accent font-label text-label-md"
                         : "px-md py-xs min-w-[44px] min-h-[44px] rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md"
                     }
                   >
-                    {tab === "ALL" ? "All" : tab === "EXPENSE" ? "Expense" : "Income"}
+                    {tab === "EXPENSE" ? "Expense" : "Income"}
                   </button>
                 ))}
               </div>
@@ -605,6 +637,15 @@ export function SettingsClient({
               <span>Add category</span>
             </Button>
           </div>
+
+          {catActionError ? (
+            <p
+              role="alert"
+              className="bg-surface-raised border border-negative/50 rounded px-md py-sm font-body text-body-sm text-negative"
+            >
+              {catActionError}
+            </p>
+          ) : null}
 
           <div className="divide-y divide-border">
             {filteredCategories.map((cat) => (
@@ -661,6 +702,14 @@ export function SettingsClient({
                         size={16}
                       />
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteCategory(cat)}
+                      aria-label={`Delete ${cat.name}`}
+                      className="w-11 h-11 shrink-0 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-negative"
+                    >
+                      <MaterialIcon name="delete" size={16} />
+                    </button>
                   </div>
                 </div>
 
@@ -691,9 +740,17 @@ export function SettingsClient({
                           className="text-text-muted hover:text-on-surface min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                         >
                           <MaterialIcon
-                            name={sub.isActive ? "close" : "undo"}
+                            name={sub.isActive ? "archive" : "unarchive"}
                             size={14}
                           />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteCategory(sub)}
+                          aria-label={`Delete ${sub.name}`}
+                          className="text-text-muted hover:text-negative min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
+                        >
+                          <MaterialIcon name="delete" size={14} />
                         </button>
                       </div>
                     ))}
@@ -730,15 +787,15 @@ export function SettingsClient({
               Applies to
             </span>
             <select
-              value={catKind}
+              value={catKind === "BOTH" ? "EXPENSE" : catKind}
+              disabled={Boolean(parentForNew || editingCat?.parentId)}
               onChange={(e) =>
-                setCatKind(e.target.value as "EXPENSE" | "INCOME" | "BOTH")
+                setCatKind(e.target.value as "EXPENSE" | "INCOME")
               }
-              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] disabled:opacity-60"
             >
               <option value="EXPENSE">Expense</option>
               <option value="INCOME">Income</option>
-              <option value="BOTH">Both (Expense & Income)</option>
             </select>
           </label>
 

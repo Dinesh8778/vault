@@ -17,21 +17,24 @@ export const LAUNDRY_SUBCATEGORY_SLUG = "laundry-commercial-washing-machine";
 export const LAUNDRY_SUBCATEGORY_NAME = "Commercial Washing Machine";
 
 export const VAULT_CATEGORIES = [
+  // Expense categories
   { slug: "food", name: "Food", kind: "EXPENSE" },
   { slug: "transport", name: "Transport", kind: "EXPENSE" },
   { slug: "health", name: "Health", kind: "EXPENSE" },
   { slug: "culture", name: "Culture", kind: "EXPENSE" },
   { slug: "social-life", name: "Social Life", kind: "EXPENSE" },
   { slug: "household", name: "Household", kind: "EXPENSE" },
-  { slug: "laundry", name: "Laundry", kind: "EXPENSE" },
   { slug: "education", name: "Education", kind: "EXPENSE" },
-  { slug: "gift", name: "Gift", kind: "BOTH" },
-  { slug: "investment", name: "Investment", kind: "BOTH" },
+  { slug: "gift", name: "Gift", kind: "EXPENSE" },
+  { slug: "investment", name: "Investment", kind: "EXPENSE" },
+  { slug: "laundry", name: "Laundry", kind: "EXPENSE" },
   { slug: "airtel-data", name: "Airtel/Data", kind: "EXPENSE" },
+  { slug: "other", name: "Other", kind: "EXPENSE" },
+  // Income categories
   { slug: "allowance", name: "Allowance", kind: "INCOME" },
   { slug: "bonus", name: "Bonus", kind: "INCOME" },
   { slug: "reimbursement", name: "Reimbursement", kind: "INCOME" },
-  { slug: "other", name: "Other", kind: "BOTH" },
+  { slug: "other-income", name: "Other Income", kind: "INCOME" },
 ] as const;
 
 export const TRANSPORT_SUBCATEGORIES = [
@@ -54,25 +57,58 @@ export const FOOD_SUBCATEGORIES = [
 export const EXTRA_SUBCATEGORIES_BY_PARENT_SLUG: Readonly<
   Record<string, ReadonlyArray<{ slug: string; name: string }>>
 > = {
+  health: [
+    { slug: "health-medicine", name: "Medicine" },
+    { slug: "health-hospital", name: "Hospital" },
+    { slug: "health-general-health", name: "General Health" },
+  ],
   culture: [
     { slug: "culture-movie", name: "Movie" },
     { slug: "culture-zoo", name: "Zoo" },
+    { slug: "culture-events", name: "Events" },
   ],
   "social-life": [
-    { slug: "social-life-debt", name: "Debt" },
     { slug: "social-life-friend", name: "Friend" },
+    { slug: "social-life-group-contribution", name: "Group Contribution" },
   ],
-  education: [{ slug: "education-academy", name: "Academy" }],
-  health: [
-    { slug: "health-health", name: "Health" },
-    { slug: "health-hospital", name: "Hospital" },
+  household: [
+    { slug: "household-rent", name: "Rent" },
+    { slug: "household-item", name: "Household Item" },
   ],
-  household: [{ slug: "household-rent", name: "Rent" }],
+  education: [
+    { slug: "education-academy", name: "Academy" },
+    { slug: "education-course-or-study-material", name: "Course or Study Material" },
+  ],
+  gift: [{ slug: "gift-gift", name: "Gift" }],
+  investment: [
+    { slug: "investment-gold-investment", name: "Gold Investment" },
+    { slug: "investment-other-investment", name: "Other Investment" },
+  ],
   laundry: [
     {
       slug: "laundry-commercial-washing-machine",
       name: "Commercial Washing Machine",
     },
+  ],
+  "airtel-data": [
+    { slug: "airtel-data-pack", name: "Data Pack" },
+    { slug: "airtel-data-account-charges", name: "Account Charges" },
+  ],
+  other: [{ slug: "other-miscellaneous", name: "Miscellaneous" }],
+  allowance: [
+    { slug: "allowance-monthly-allowance", name: "Monthly Allowance" },
+    { slug: "allowance-other-allowance", name: "Other Allowance" },
+  ],
+  bonus: [
+    { slug: "bonus-cashback", name: "Cashback" },
+    { slug: "bonus-rewards", name: "Rewards" },
+  ],
+  reimbursement: [
+    { slug: "reimbursement-external-reimbursement", name: "External Reimbursement" },
+    { slug: "reimbursement-travel-reimbursement", name: "Travel Reimbursement" },
+  ],
+  "other-income": [
+    { slug: "other-income-miscellaneous-income", name: "Miscellaneous Income" },
   ],
 };
 

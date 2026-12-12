@@ -7,6 +7,7 @@ import {
 } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import type { CreateCategoryInput, UpdateCategoryInput } from "@/lib/validation/categories";
+import { stripEmojisAndNormalizeWhitespace } from "./category-normalization";
 import { ServiceError } from "./errors";
 
 export interface CategoryDTO {
@@ -104,6 +105,11 @@ export async function listCategoriesHierarchy(options?: {
 }
 
 export async function createCategory(input: CreateCategoryInput): Promise<CategoryDTO> {
+  const cleanName = stripEmojisAndNormalizeWhitespace(input.name);
+  if (!cleanName) {
+    throw new ServiceError(400, "INVALID_CATEGORY_NAME", "Category name is required.");
+  }
+
   let parentCategory: Category | null = null;
   if (input.parentId) {
     parentCategory = await prisma.category.findUnique({
@@ -131,7 +137,26 @@ export async function createCategory(input: CreateCategoryInput): Promise<Catego
     }
   }
 
-  const baseSlug = slugifyCategory(input.name, parentCategory?.slug);
+  const siblings = await prisma.category.findMany({
+    where: { parentId: input.parentId ?? null },
+    select: { id: true, name: true },
+  });
+  const duplicate = siblings.find(
+    (s) =>
+      stripEmojisAndNormalizeWhitespace(s.name).toLowerCase() ===
+      cleanName.toLowerCase()
+  );
+  if (duplicate) {
+    throw new ServiceError(
+      409,
+      "CATEGORY_EXISTS",
+      parentCategory
+        ? `Subcategory "${duplicate.name}" already exists under ${parentCategory.name}.`
+        : `Category "${duplicate.name}" already exists.`
+    );
+  }
+
+  const baseSlug = slugifyCategory(cleanName, parentCategory?.slug);
   let slug = baseSlug;
   let suffix = 2;
   while (await prisma.category.findUnique({ where: { slug }, select: { id: true } })) {
@@ -147,7 +172,7 @@ export async function createCategory(input: CreateCategoryInput): Promise<Catego
   const created = await prisma.category.create({
     data: {
       slug,
-      name: input.name,
+      name: cleanName,
       kind: input.kind,
       parentId: input.parentId ?? null,
       sortOrder: (maxSort._max.sortOrder ?? 0) + 1,
@@ -166,6 +191,33 @@ export async function updateCategory(
     throw new ServiceError(404, "CATEGORY_NOT_FOUND", "Category not found.");
   }
 
+  const nextName =
+    input.name !== undefined
+      ? stripEmojisAndNormalizeWhitespace(input.name)
+      : existing.name;
+  if (!nextName) {
+    throw new ServiceError(400, "INVALID_CATEGORY_NAME", "Category name is required.");
+  }
+
+  if (input.name !== undefined) {
+    const siblings = await prisma.category.findMany({
+      where: { parentId: existing.parentId, id: { not: id } },
+      select: { id: true, name: true },
+    });
+    const duplicate = siblings.find(
+      (s) =>
+        stripEmojisAndNormalizeWhitespace(s.name).toLowerCase() ===
+        nextName.toLowerCase()
+    );
+    if (duplicate) {
+      throw new ServiceError(
+        409,
+        "CATEGORY_EXISTS",
+        `Category "${duplicate.name}" already exists.`
+      );
+    }
+  }
+
   if (existing.parentId && input.kind) {
     const parent = await prisma.category.findUnique({
       where: { id: existing.parentId },
@@ -182,7 +234,7 @@ export async function updateCategory(
   const updated = await prisma.category.update({
     where: { id },
     data: {
-      name: input.name ?? existing.name,
+      name: nextName,
       kind: input.kind ?? existing.kind,
       isActive: input.isActive !== undefined ? input.isActive : existing.isActive,
       sortOrder: input.sortOrder !== undefined ? input.sortOrder : existing.sortOrder,
@@ -198,6 +250,63 @@ export async function updateCategory(
     updated,
     children.map((child) => toCategoryDTO(child))
   );
+}
+
+export async function deleteCategory(
+  id: string
+): Promise<{ deleted: true; id: string }> {
+  const existing = await prisma.category.findUnique({
+    where: { id },
+    include: {
+      _count: {
+        select: {
+          primaryTransactions: true,
+          subcategoryTransactions: true,
+          children: true,
+        },
+      },
+    },
+  });
+  if (!existing) {
+    throw new ServiceError(404, "CATEGORY_NOT_FOUND", "Category not found.");
+  }
+
+  const txCount =
+    existing._count.primaryTransactions + existing._count.subcategoryTransactions;
+  if (txCount > 0) {
+    throw new ServiceError(
+      409,
+      "CATEGORY_IN_USE",
+      `Category "${existing.name}" is used by ${txCount} transaction${
+        txCount === 1 ? "" : "s"
+      } and cannot be deleted. Archive it instead.`
+    );
+  }
+
+  if (existing._count.children > 0) {
+    const childTxCount = await prisma.transaction.count({
+      where: {
+        subcategory: { parentId: id },
+      },
+    });
+    if (childTxCount > 0) {
+      throw new ServiceError(
+        409,
+        "CATEGORY_IN_USE",
+        `Category "${existing.name}" has subcategories used by ${childTxCount} transaction${
+          childTxCount === 1 ? "" : "s"
+        } and cannot be deleted. Archive it instead.`
+      );
+    }
+    throw new ServiceError(
+      409,
+      "CATEGORY_HAS_SUBCATEGORIES",
+      `Category "${existing.name}" still has subcategories. Delete or archive its subcategories first.`
+    );
+  }
+
+  await prisma.category.delete({ where: { id } });
+  return { deleted: true, id };
 }
 
 /**
