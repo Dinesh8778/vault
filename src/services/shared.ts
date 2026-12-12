@@ -443,3 +443,172 @@ export function filterEligibleSettlementPeople<
     return getPersonPendingPaise(pendingByPerson, person.id, direction) > 0;
   });
 }
+
+export interface UnifiedOwedPersonEntry {
+  personId: string;
+  name: string;
+  sharedExpense: {
+    originalPaise: number;
+    paidPaise: number;
+    remainingPaise: number;
+    status: VaultSettlementStatus;
+    description: string;
+    shareCount: number;
+  } | null;
+  advance: {
+    originalPaise: number;
+    paidPaise: number;
+    remainingPaise: number;
+    status: VaultSettlementStatus;
+    description: string;
+    advanceCount: number;
+    undoableAdvanceIds: string[];
+  } | null;
+  totalOriginalPaise: number;
+  totalPaidPaise: number;
+  totalRemainingPaise: number;
+  combinedStatus: VaultSettlementStatus;
+}
+
+export function buildUnifiedOwedToMeEntries(params: {
+  sharedOwedToMe: ReadonlyArray<{
+    personId: string;
+    name: string;
+    totalOwedPaise: number;
+    totalSettledPaise: number;
+    remainingPaise: number;
+    status: VaultSettlementStatus;
+    shareCount: number;
+    latestSummary: string | null;
+  }>;
+  advancesByPerson: ReadonlyArray<{
+    personId: string;
+    personName: string;
+    totalGivenPaise: number;
+    totalRepaidPaise: number;
+    remainingPaise: number;
+    status: VaultSettlementStatus;
+    advanceCount: number;
+    latestNote: string | null;
+  }>;
+  advances: ReadonlyArray<{
+    id: string;
+    personId: string;
+    accountName: string;
+    remainingPaise: number;
+    note: string | null;
+    canUndo: boolean;
+  }>;
+}): {
+  entries: UnifiedOwedPersonEntry[];
+  totalPendingOwedPaise: number;
+} {
+  const byPerson = new Map<
+    string,
+    {
+      personId: string;
+      name: string;
+      sharedExpense: UnifiedOwedPersonEntry["sharedExpense"];
+      advance: UnifiedOwedPersonEntry["advance"];
+    }
+  >();
+
+  for (const s of params.sharedOwedToMe) {
+    byPerson.set(s.personId, {
+      personId: s.personId,
+      name: s.name,
+      sharedExpense: {
+        originalPaise: s.totalOwedPaise,
+        paidPaise: s.totalSettledPaise,
+        remainingPaise: s.remainingPaise,
+        status: s.status,
+        description: `${s.latestSummary ?? "Shared expense"} · ${s.shareCount} ${
+          s.shareCount === 1 ? "share" : "shares"
+        }`,
+        shareCount: s.shareCount,
+      },
+      advance: null,
+    });
+  }
+
+  for (const advSum of params.advancesByPerson) {
+    const personAdvances = params.advances.filter(
+      (a) => a.personId === advSum.personId
+    );
+    const pendingAdvs = personAdvances.filter((a) => a.remainingPaise > 0);
+    const latestAdv = pendingAdvs[0] ?? personAdvances[0];
+    const undoableIds = personAdvances
+      .filter((a) => a.canUndo)
+      .map((a) => a.id);
+
+    const descParts = [
+      "Advance given",
+      latestAdv?.accountName ? `Paid from ${latestAdv.accountName}` : null,
+      advSum.latestNote ?? latestAdv?.note ?? null,
+    ].filter(Boolean);
+
+    const existing = byPerson.get(advSum.personId);
+    const advanceBlock: UnifiedOwedPersonEntry["advance"] = {
+      originalPaise: advSum.totalGivenPaise,
+      paidPaise: advSum.totalRepaidPaise,
+      remainingPaise: advSum.remainingPaise,
+      status: advSum.status,
+      description: descParts.join(" · "),
+      advanceCount: advSum.advanceCount,
+      undoableAdvanceIds: undoableIds,
+    };
+
+    if (existing) {
+      existing.advance = advanceBlock;
+    } else {
+      byPerson.set(advSum.personId, {
+        personId: advSum.personId,
+        name: advSum.personName,
+        sharedExpense: null,
+        advance: advanceBlock,
+      });
+    }
+  }
+
+  let totalPendingOwedPaise = 0;
+  const entries: UnifiedOwedPersonEntry[] = [];
+
+  for (const item of byPerson.values()) {
+    const totalOriginalPaise =
+      (item.sharedExpense?.originalPaise ?? 0) +
+      (item.advance?.originalPaise ?? 0);
+    const totalPaidPaise =
+      (item.sharedExpense?.paidPaise ?? 0) + (item.advance?.paidPaise ?? 0);
+    const totalRemainingPaise =
+      (item.sharedExpense?.remainingPaise ?? 0) +
+      (item.advance?.remainingPaise ?? 0);
+
+    totalPendingOwedPaise += totalRemainingPaise;
+
+    const combinedStatus: VaultSettlementStatus =
+      totalRemainingPaise <= 0
+        ? "SETTLED"
+        : totalPaidPaise > 0
+        ? "PARTIALLY_SETTLED"
+        : "PENDING";
+
+    entries.push({
+      personId: item.personId,
+      name: item.name,
+      sharedExpense: item.sharedExpense,
+      advance: item.advance,
+      totalOriginalPaise,
+      totalPaidPaise,
+      totalRemainingPaise,
+      combinedStatus,
+    });
+  }
+
+  entries.sort(
+    (a, b) =>
+      b.totalRemainingPaise - a.totalRemainingPaise ||
+      a.name.localeCompare(b.name)
+  );
+
+  return { entries, totalPendingOwedPaise };
+}

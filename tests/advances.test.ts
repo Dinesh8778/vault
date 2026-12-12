@@ -18,7 +18,10 @@ import {
   type BalanceAdvanceRecord,
 } from "@/services/balance";
 import { ServiceError } from "@/services/errors";
-import { computeSettlementStatus } from "@/services/shared";
+import {
+  buildUnifiedOwedToMeEntries,
+  computeSettlementStatus,
+} from "@/services/shared";
 import { createIsolatedPgLiteDatabase } from "./helpers/pglite-import-gateway";
 
 const CASH_ACCOUNT: BalanceAccountRecord = {
@@ -686,5 +689,88 @@ describe("Lending / Advances Tracking Inside Settlements", () => {
       if (prevSecret === undefined) delete process.env.VAULT_SESSION_SECRET;
       else process.env.VAULT_SESSION_SECRET = prevSecret;
     }
+  });
+
+  it("17. combines shared-expense and advance balances per person in unified YOU ARE OWED card without double-counting", () => {
+    const unified = buildUnifiedOwedToMeEntries({
+      sharedOwedToMe: [
+        {
+          personId: "p-jp",
+          name: "JP",
+          totalOwedPaise: 10000,
+          totalSettledPaise: 0,
+          remainingPaise: 10000,
+          status: "PENDING",
+          shareCount: 1,
+          latestSummary: "Washing machine",
+        },
+        {
+          personId: "p-settled",
+          name: "SettledPerson",
+          totalOwedPaise: 5000,
+          totalSettledPaise: 5000,
+          remainingPaise: 0,
+          status: "SETTLED",
+          shareCount: 1,
+          latestSummary: "Lunch",
+        },
+      ],
+      advancesByPerson: [
+        {
+          personId: "p-jp",
+          personName: "JP",
+          totalGivenPaise: 5000,
+          totalRepaidPaise: 0,
+          remainingPaise: 5000,
+          status: "PENDING",
+          advanceCount: 1,
+          latestNote: "Cash advance",
+        },
+        {
+          personId: "p-madhan",
+          personName: "Madhan",
+          totalGivenPaise: 20000,
+          totalRepaidPaise: 10000,
+          remainingPaise: 10000,
+          status: "PARTIALLY_SETTLED",
+          advanceCount: 1,
+          latestNote: "Cash loan",
+        },
+      ],
+      advances: [
+        {
+          id: "adv-jp",
+          personId: "p-jp",
+          accountName: "Cash",
+          remainingPaise: 5000,
+          note: "Cash advance",
+          canUndo: true,
+        },
+        {
+          id: "adv-madhan",
+          personId: "p-madhan",
+          accountName: "Cash",
+          remainingPaise: 10000,
+          note: "Cash loan",
+          canUndo: false,
+        },
+      ],
+    });
+
+    // Total pending = ₹100 (JP shared) + ₹50 (JP adv) + ₹100 (Madhan adv) = ₹250.00 (25000 paise)
+    expect(unified.totalPendingOwedPaise).toBe(25000);
+
+    const jp = unified.entries.find((e) => e.personId === "p-jp")!;
+    expect(jp.totalRemainingPaise).toBe(15000);
+    expect(jp.sharedExpense?.remainingPaise).toBe(10000);
+    expect(jp.advance?.remainingPaise).toBe(5000);
+
+    const madhan = unified.entries.find((e) => e.personId === "p-madhan")!;
+    expect(madhan.totalRemainingPaise).toBe(10000);
+    expect(madhan.combinedStatus).toBe("PARTIALLY_SETTLED");
+
+    const settled = unified.entries.find((e) => e.personId === "p-settled")!;
+    expect(settled.totalRemainingPaise).toBe(0);
+    expect(settled.combinedStatus).toBe("SETTLED");
   });
 });

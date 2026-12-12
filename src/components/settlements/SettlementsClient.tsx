@@ -15,6 +15,7 @@ import type {
   PersonSettlementSummaryDTO,
   SettlementsSummaryDTO,
 } from "@/services/settlements.service";
+import { buildUnifiedOwedToMeEntries } from "@/services/shared";
 import {
   SettlementFormSheet,
   type RepaymentTargetType,
@@ -219,17 +220,28 @@ export function SettlementsClient({
       ? list.filter((p) => p.remainingPaise > 0)
       : list.filter((p) => p.remainingPaise === 0);
 
-  const visibleOwedToMe = filterList(summary.owedToMe);
-  const visibleYouOwe = filterList(summary.youOwe);
-  const visibleAdvances =
-    filterTab === "PENDING"
-      ? advancesSummary.advances.filter((a) => a.remainingPaise > 0)
-      : advancesSummary.advances.filter((a) => a.remainingPaise === 0);
+  const unifiedOwed = buildUnifiedOwedToMeEntries({
+    sharedOwedToMe: summary.owedToMe,
+    advancesByPerson: advancesSummary.advancesByPerson,
+    advances: advancesSummary.advances,
+  });
 
-  const combinedPendingCount =
-    summary.pendingCount + advancesSummary.pendingPeopleCount;
+  const visibleUnifiedOwed =
+    filterTab === "PENDING"
+      ? unifiedOwed.entries.filter((e) => e.totalRemainingPaise > 0)
+      : unifiedOwed.entries.filter((e) => e.totalRemainingPaise === 0);
+
+  const visibleYouOwe = filterList(summary.youOwe);
+
+  const pendingUnifiedOwedCount = unifiedOwed.entries.filter(
+    (e) => e.totalRemainingPaise > 0
+  ).length;
+  const pendingYouOweCount = summary.youOwe.filter(
+    (p) => p.remainingPaise > 0
+  ).length;
+  const combinedPendingCount = pendingUnifiedOwedCount + pendingYouOweCount;
   const combinedNetReceivablePaise =
-    summary.netReceivablePaise + advancesSummary.totalAdvancesOwedPaise;
+    unifiedOwed.totalPendingOwedPaise - summary.totalYouOwePaise;
 
   return (
     <VaultShell
@@ -341,91 +353,222 @@ export function SettlementsClient({
         </div>
       ) : null}
 
-      {/* Asymmetric 7/5 Split: YOU ARE OWED (left) & YOU OWE (right) */}
+      {/* Asymmetric 7/5 Split: Unified YOU ARE OWED (left) & YOU OWE (right) */}
       <div className="grid grid-cols-12 gap-xl items-start">
-        {/* YOU ARE OWED (Shared expense balances) */}
+        {/* UNIFIED YOU ARE OWED (Shared expense balances + Advances) */}
         <section
-          aria-label="Shared expense balances owed to you"
+          aria-label="You are owed"
           className="col-span-12 lg:col-span-7 bg-surface border border-border rounded-lg overflow-hidden"
         >
-          <div className="px-xl py-lg border-b border-border flex items-center justify-between">
+          <div className="px-xl py-lg border-b border-border flex flex-wrap items-center justify-between gap-md">
             <div className="flex flex-col gap-xs">
               <span className="font-label text-label-xs uppercase text-text-secondary">
-                SHARED EXPENSE BALANCES · YOU ARE OWED
+                YOU ARE OWED
               </span>
-              <span className="font-mono text-headline-md text-strong-accent tabular-nums">
-                {formatInrFromPaise(summary.totalToCollectPaise)}
-              </span>
+              <div className="flex items-baseline gap-md flex-wrap">
+                <span className="font-mono text-headline-md text-strong-accent tabular-nums">
+                  {formatInrFromPaise(unifiedOwed.totalPendingOwedPaise)}
+                </span>
+                <span className="font-label text-label-md text-text-secondary">
+                  {visibleUnifiedOwed.length}{" "}
+                  {visibleUnifiedOwed.length === 1 ? "person" : "people"}
+                </span>
+              </div>
             </div>
-            <span className="font-label text-label-md text-text-secondary">
-              {visibleOwedToMe.length} people
-            </span>
+
+            <div className="flex flex-wrap items-center gap-sm">
+              <Button
+                variant="secondary"
+                onClick={() => openNewAdvance("MONEY_GIVEN")}
+              >
+                <span>Money given</span>
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => openNewAdvance("REPAYMENT_RECEIVED")}
+              >
+                <span>Repayment received</span>
+              </Button>
+            </div>
           </div>
 
-          {visibleOwedToMe.length === 0 ? (
+          {visibleUnifiedOwed.length === 0 ? (
             <div className="p-xl">
               <p className="font-body text-body-sm text-text-secondary">
                 {filterTab === "PENDING"
-                  ? "No pending shared expense balances owed to you."
-                  : "No settled shared expense people yet."}
+                  ? "You are owed nothing right now."
+                  : "No settled people yet."}
               </p>
             </div>
           ) : (
             <div className="divide-y divide-border">
-              {visibleOwedToMe.map((item) => (
-                <div
-                  key={item.personId}
-                  className="p-lg md:p-xl flex flex-wrap items-center justify-between gap-md"
-                >
-                  <div className="flex flex-col gap-xs min-w-0">
-                    <div className="flex flex-wrap items-center gap-sm">
-                      <Link
-                        href={`/settlements/${item.personId}`}
-                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-strong-accent"
-                      >
-                        {item.name}
-                      </Link>
-                      <Badge variant="neutral">Shared expense</Badge>
-                      <StatusBadge status={item.status} />
-                    </div>
-                    <span className="font-body text-body-sm text-text-secondary">
-                      {item.latestSummary ?? "Shared expense"} · {item.shareCount}{" "}
-                      {item.shareCount === 1 ? "share" : "shares"}
-                    </span>
-                    <div className="flex flex-wrap gap-md font-mono text-mono-xs text-text-secondary tabular-nums">
-                      <span>Original: {formatInrFromPaise(item.totalOwedPaise)}</span>
-                      <span>Paid: {formatInrFromPaise(item.totalSettledPaise)}</span>
-                      <span className="text-on-surface">
-                        Remaining: {formatInrFromPaise(item.remainingPaise)}
+              {visibleUnifiedOwed.map((entry) => {
+                const showShared =
+                  entry.sharedExpense !== null &&
+                  (filterTab === "SETTLED" || entry.sharedExpense.remainingPaise > 0);
+                const showAdvance =
+                  entry.advance !== null &&
+                  (filterTab === "SETTLED" || entry.advance.remainingPaise > 0);
+                const hasBothVisible = showShared && showAdvance;
+                const displayTotal =
+                  filterTab === "PENDING"
+                    ? entry.totalRemainingPaise
+                    : entry.totalOriginalPaise;
+
+                return (
+                  <div
+                    key={entry.personId}
+                    className="p-lg md:p-xl flex flex-col gap-md"
+                  >
+                    {/* Person Header & Combined Total */}
+                    <div className="flex flex-wrap items-start justify-between gap-sm">
+                      <div className="flex flex-wrap items-center gap-sm min-w-0">
+                        <Link
+                          href={`/settlements/${entry.personId}`}
+                          className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-strong-accent"
+                        >
+                          {entry.name}
+                        </Link>
+                        {!hasBothVisible && showAdvance && entry.advance ? (
+                          <Badge variant="info">ADVANCE</Badge>
+                        ) : null}
+                        {!hasBothVisible && showShared && entry.sharedExpense ? (
+                          <Badge variant="neutral">SHARED EXPENSE</Badge>
+                        ) : null}
+                        <StatusBadge status={entry.combinedStatus} />
+                      </div>
+
+                      <span className="font-mono text-mono-md text-strong-accent tabular-nums self-center">
+                        {formatInrFromPaise(displayTotal)}
                       </span>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-md ml-auto">
-                    <span className="font-mono text-mono-md text-on-surface tabular-nums">
-                      {formatInrFromPaise(
-                        filterTab === "PENDING"
-                          ? item.remainingPaise
-                          : item.totalOwedPaise
-                      )}
-                    </span>
-                    {item.remainingPaise > 0 ? (
-                      <Button
-                        variant="secondary"
-                        onClick={() => openQuickSettle(item, "RECEIVED")}
+                    {/* Source Details */}
+                    <div className="flex flex-col gap-sm">
+                      {showShared && entry.sharedExpense ? (
+                        <div className="bg-surface-raised border border-border rounded p-md flex flex-col gap-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-sm">
+                            <div className="flex items-center gap-xs">
+                              <Badge variant="neutral">SHARED EXPENSE</Badge>
+                              <StatusBadge status={entry.sharedExpense.status} />
+                            </div>
+                            <span className="font-mono text-mono-sm text-on-surface tabular-nums">
+                              Remaining{" "}
+                              {formatInrFromPaise(entry.sharedExpense.remainingPaise)}
+                            </span>
+                          </div>
+                          <span className="font-body text-body-sm text-text-secondary">
+                            {entry.sharedExpense.description}
+                          </span>
+                          <span className="font-mono text-mono-xs text-text-secondary tabular-nums">
+                            Original:{" "}
+                            {formatInrFromPaise(entry.sharedExpense.originalPaise)} ·
+                            Paid: {formatInrFromPaise(entry.sharedExpense.paidPaise)} ·
+                            Remaining:{" "}
+                            {formatInrFromPaise(entry.sharedExpense.remainingPaise)}
+                          </span>
+                        </div>
+                      ) : null}
+
+                      {showAdvance && entry.advance ? (
+                        <div className="bg-surface-raised border border-border rounded p-md flex flex-col gap-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-sm">
+                            <div className="flex items-center gap-xs">
+                              <Badge variant="info">ADVANCE</Badge>
+                              <StatusBadge status={entry.advance.status} />
+                            </div>
+                            <span className="font-mono text-mono-sm text-on-surface tabular-nums">
+                              Remaining{" "}
+                              {formatInrFromPaise(entry.advance.remainingPaise)}
+                            </span>
+                          </div>
+                          <span className="font-body text-body-sm text-text-secondary">
+                            {entry.advance.description}
+                          </span>
+                          <span className="font-mono text-mono-xs text-text-secondary tabular-nums">
+                            Original:{" "}
+                            {formatInrFromPaise(entry.advance.originalPaise)} · Paid:{" "}
+                            {formatInrFromPaise(entry.advance.paidPaise)} · Remaining:{" "}
+                            {formatInrFromPaise(entry.advance.remainingPaise)}
+                          </span>
+                        </div>
+                      ) : null}
+
+                      {hasBothVisible ? (
+                        <p className="font-mono text-mono-sm text-on-surface tabular-nums">
+                          Total remaining:{" "}
+                          {formatInrFromPaise(entry.totalRemainingPaise)}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    {/* Row Actions */}
+                    <div className="flex flex-wrap items-center justify-end gap-sm pt-xs border-t border-border">
+                      {showShared &&
+                      entry.sharedExpense &&
+                      entry.sharedExpense.remainingPaise > 0 ? (
+                        <Button
+                          variant="secondary"
+                          onClick={() =>
+                            openQuickSettle(
+                              {
+                                personId: entry.personId,
+                                name: entry.name,
+                                totalOwedPaise: entry.sharedExpense!.originalPaise,
+                                totalSettledPaise: entry.sharedExpense!.paidPaise,
+                                remainingPaise: entry.sharedExpense!.remainingPaise,
+                                status: entry.sharedExpense!.status,
+                                shareCount: entry.sharedExpense!.shareCount,
+                                latestSummary: null,
+                                latestOccurredAt: null,
+                              },
+                              "RECEIVED"
+                            )
+                          }
+                        >
+                          <span>Mark as Paid</span>
+                        </Button>
+                      ) : null}
+
+                      {showAdvance &&
+                      entry.advance &&
+                      entry.advance.remainingPaise > 0 ? (
+                        <Button
+                          variant="secondary"
+                          onClick={() =>
+                            openNewAdvance("REPAYMENT_RECEIVED", entry.personId)
+                          }
+                        >
+                          <span>Repayment received</span>
+                        </Button>
+                      ) : null}
+
+                      {showAdvance &&
+                      entry.advance &&
+                      entry.advance.undoableAdvanceIds.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleUndoAdvance(
+                              entry.advance!.undoableAdvanceIds[0]
+                            )
+                          }
+                          className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-text-secondary hover:text-negative"
+                        >
+                          Undo
+                        </button>
+                      ) : null}
+
+                      <Link
+                        href={`/settlements/${entry.personId}`}
+                        className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] font-label text-label-md text-strong-accent hover:underline px-sm"
                       >
-                        <span>Mark as Paid</span>
-                      </Button>
-                    ) : null}
-                    <Link
-                      href={`/settlements/${item.personId}`}
-                      className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] font-label text-label-md text-strong-accent hover:underline px-sm"
-                    >
-                      View
-                    </Link>
+                        View
+                      </Link>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -508,105 +651,6 @@ export function SettlementsClient({
           )}
         </section>
       </div>
-
-      {/* Advances / Money Given Section (clearly separated from shared expenses) */}
-      <section
-        aria-label="Advances and money given"
-        className="bg-surface border border-border rounded-lg overflow-hidden"
-      >
-        <div className="px-xl py-lg border-b border-border flex flex-wrap items-center justify-between gap-md">
-          <div className="flex flex-col gap-xs">
-            <span className="font-label text-label-xs uppercase text-text-secondary">
-              YOU ARE OWED · ADVANCES / MONEY GIVEN (EXCLUDED FROM EXPENSES &amp; INCOME)
-            </span>
-            <span className="font-mono text-headline-md text-strong-accent tabular-nums">
-              {formatInrFromPaise(advancesSummary.totalAdvancesOwedPaise)}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-sm">
-            <Button
-              variant="secondary"
-              onClick={() => openNewAdvance("MONEY_GIVEN")}
-            >
-              <span>Money given</span>
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => openNewAdvance("REPAYMENT_RECEIVED")}
-            >
-              <span>Repayment received</span>
-            </Button>
-          </div>
-        </div>
-
-        {visibleAdvances.length === 0 ? (
-          <div className="p-xl">
-            <p className="font-body text-body-sm text-text-secondary">
-              {filterTab === "PENDING"
-                ? "No pending advances or money given."
-                : "No settled advances yet."}
-            </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {visibleAdvances.map((adv) => (
-              <div
-                key={adv.id}
-                className="p-lg md:p-xl flex flex-wrap items-center justify-between gap-md"
-              >
-                <div className="flex flex-col gap-xs min-w-0">
-                  <div className="flex flex-wrap items-center gap-sm">
-                    <span className="font-title text-title-md text-on-surface">
-                      {adv.personName}
-                    </span>
-                    <Badge variant="info">ADVANCE GIVEN</Badge>
-                    <StatusBadge status={adv.status} />
-                  </div>
-                  <span className="font-mono text-mono-sm text-strong-accent tabular-nums">
-                    {adv.remainingPaise > 0
-                      ? `${formatInrFromPaise(adv.remainingPaise)} pending`
-                      : "Settled"}
-                  </span>
-                  <span className="font-body text-body-sm text-text-secondary">
-                    Advance given · {formatDateFull(adv.occurredAt)} · Paid from{" "}
-                    {adv.accountName}
-                    {adv.note ? ` · ${adv.note}` : ""}
-                  </span>
-                  <div className="flex flex-wrap gap-md font-mono text-mono-xs text-text-secondary tabular-nums">
-                    <span>Original: {formatInrFromPaise(adv.amountPaise)}</span>
-                    <span>Paid: {formatInrFromPaise(adv.repaidPaise)}</span>
-                    <span className="text-on-surface">
-                      Remaining: {formatInrFromPaise(adv.remainingPaise)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-sm ml-auto">
-                  {adv.remainingPaise > 0 ? (
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        openNewAdvance("REPAYMENT_RECEIVED", adv.personId)
-                      }
-                    >
-                      <span>Repayment received</span>
-                    </Button>
-                  ) : null}
-                  {adv.canUndo ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleUndoAdvance(adv.id)}
-                      className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-text-secondary hover:text-negative"
-                    >
-                      Undo
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
 
       {/* Advance Repayments History */}
       {advancesSummary.recentRepayments.length > 0 ? (
