@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
@@ -53,11 +53,29 @@ export function TransactionFormSheet({
   onSaved,
 }: TransactionFormSheetProps) {
   const isEditing = Boolean(initialTransaction);
+  const [hasUnsavedData, setHasUnsavedData] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+
+  const handleClose = useCallback(() => {
+    setConfirmDiscardOpen(false);
+    setHasUnsavedData(false);
+    onClose();
+  }, [onClose]);
+
+  const handleBackdropClick = useCallback(() => {
+    if (hasUnsavedData) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    handleClose();
+  }, [hasUnsavedData, handleClose]);
 
   return (
     <ResponsiveOverlay
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
+      onBackdropClick={handleBackdropClick}
+      variant={isEditing ? "drawer" : "modal"}
       title={isEditing ? "Edit Transaction" : "Quick Add"}
       subtitle={
         isEditing
@@ -66,16 +84,49 @@ export function TransactionFormSheet({
       }
     >
       {open ? (
-        <TransactionFormContent
-          key={`${initialTransaction?.id ?? "new"}-${defaultPaidForOthers ? "shared" : "personal"}`}
-          onClose={onClose}
-          accounts={accounts}
-          categories={categories}
-          people={people}
-          initialTransaction={initialTransaction}
-          defaultPaidForOthers={defaultPaidForOthers}
-          onSaved={onSaved}
-        />
+        <>
+          {confirmDiscardOpen ? (
+            <div
+              role="alertdialog"
+              aria-label="Discard unsaved changes"
+              className="bg-surface-raised border border-warning/60 rounded-lg p-md flex flex-col gap-sm"
+            >
+              <p className="font-body text-body-sm text-on-surface">
+                Discard unsaved changes?
+              </p>
+              <div className="flex items-center justify-end gap-sm">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setConfirmDiscardOpen(false)}
+                  className="min-h-[44px]"
+                >
+                  Keep editing
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={handleClose}
+                  className="min-h-[44px]"
+                >
+                  Discard
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          <TransactionFormContent
+            key={`${initialTransaction?.id ?? "new"}-${defaultPaidForOthers ? "shared" : "personal"}`}
+            onClose={handleClose}
+            accounts={accounts}
+            categories={categories}
+            people={people}
+            initialTransaction={initialTransaction}
+            defaultPaidForOthers={defaultPaidForOthers}
+            onDirtyChange={setHasUnsavedData}
+            onSaved={onSaved}
+          />
+        </>
       ) : null}
     </ResponsiveOverlay>
   );
@@ -88,8 +139,11 @@ function TransactionFormContent({
   people: initialPeople = [],
   initialTransaction = null,
   defaultPaidForOthers = false,
+  onDirtyChange,
   onSaved,
-}: Omit<TransactionFormSheetProps, "open">) {
+}: Omit<TransactionFormSheetProps, "open"> & {
+  onDirtyChange: (dirty: boolean) => void;
+}) {
   const isEditing = Boolean(initialTransaction);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const activeAccounts = accounts.filter((a) => a.isActive);
@@ -189,6 +243,21 @@ function TransactionFormContent({
     }, 50);
     return () => clearTimeout(timer);
   }, []);
+
+  const hasUnsavedInputs =
+    !isEditing &&
+    (amountRupees.trim() !== "" ||
+      note.trim() !== "" ||
+      place.trim() !== "" ||
+      fromPlace.trim() !== "" ||
+      toPlace.trim() !== "" ||
+      selectedParticipantIds.length > 0 ||
+      Object.values(customSharesRupees).some((v) => v.trim() !== "") ||
+      newPersonName.trim() !== "");
+
+  useEffect(() => {
+    onDirtyChange(hasUnsavedInputs);
+  }, [hasUnsavedInputs, onDirtyChange]);
 
   useEffect(() => {
     let cancelled = false;
