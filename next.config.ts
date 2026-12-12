@@ -5,8 +5,6 @@ const nextConfig: NextConfig = {
   turbopack: { root: process.cwd() },
   // ExcelJS loads optional storage adapters lazily through Node.
   serverExternalPackages: ["exceljs"],
-  // Allow multipart overhead and base64 for the existing 10 MiB workbook limit.
-  experimental: { proxyClientMaxBodySize: "16mb" },
   async headers() {
     return [{
       source: "/:path*",

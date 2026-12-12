@@ -4,6 +4,7 @@ import { useState, type ChangeEvent } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatDateFull } from "@/lib/date";
+import { EXCEL_TOO_LARGE_MESSAGE, MAX_EXCEL_FILE_BYTES, MAX_EXCEL_FILE_MB } from "@/lib/excel-limits";
 import { formatInrFromPaise } from "@/lib/money";
 import type {
   ExcelColumnMapping,
@@ -166,6 +167,11 @@ export function SettingsExcelSection({
         method: "POST",
         body: formData,
       });
+      if (res.status === 413) {
+        setImportError(EXCEL_TOO_LARGE_MESSAGE);
+        setInspectResult(null);
+        return;
+      }
       const json = (await res.json()) as ExcelInspectResult & {
         error?: { message?: string };
       };
@@ -186,7 +192,9 @@ export function SettingsExcelSection({
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null;
-    setSelectedFile(file);
+    setSelectedFile(null);
+    setCommitSummary(null);
+    setImportError(null);
     setImportValidOnly(false);
     setDuplicateAction("skip");
     if (!file) {
@@ -199,11 +207,12 @@ export function SettingsExcelSection({
       setInspectResult(null);
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setImportError("Excel file exceeds the 10 MB limit.");
+    if (file.size > MAX_EXCEL_FILE_BYTES) {
+      setImportError(EXCEL_TOO_LARGE_MESSAGE);
       setInspectResult(null);
       return;
     }
+    setSelectedFile(file);
     void runInspect(file);
   }
 
@@ -233,6 +242,10 @@ export function SettingsExcelSection({
         method: "POST",
         body: formData,
       });
+      if (res.status === 413) {
+        setImportError(EXCEL_TOO_LARGE_MESSAGE);
+        return;
+      }
       const json = (await res.json()) as {
         summary?: ExcelCommitSummary;
         error?: { message?: string };
@@ -389,7 +402,7 @@ export function SettingsExcelSection({
               Import Excel
             </h2>
             <p className="font-body text-body-xs text-text-secondary">
-              Upload an .xlsx workbook (max 10 MB), map columns, review duplicates and
+              Upload an .xlsx workbook (max {MAX_EXCEL_FILE_MB} MB), map columns, review duplicates and
               validation errors, and confirm before writing to your ledger.
             </p>
           </div>

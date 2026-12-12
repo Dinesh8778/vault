@@ -54,8 +54,10 @@ export function productionEnvIssues(env: Environment): string[] {
   else if (!/^\$2[aby]\$(0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}$/.test(hash)) {
     issues.push("Invalid bcrypt VAULT_PASSWORD_HASH");
   }
-  if (env.VERCEL_ENV === "production" && env.VERCEL_SUPPORT_LARGE_REQUEST_BODY !== "1") {
-    issues.push("Set VERCEL_SUPPORT_LARGE_REQUEST_BODY for 10 MB Excel uploads");
+  if (env.VERCEL_ENV === "production") {
+    for (const key of ["VAULT_OWNER_NAME", "VAULT_OWNER_INITIALS"]) {
+      if (!env[key]?.trim()) issues.push("Missing " + key);
+    }
   }
 
   try {

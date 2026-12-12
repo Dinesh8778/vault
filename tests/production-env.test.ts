@@ -51,10 +51,10 @@ describe("production configuration", () => {
     expect(issues.join(" ")).not.toContain(env.DIRECT_URL);
   });
 
-  it("checks the Vercel request size opt-in in production", () => {
+  it("requires explicit production owner settings without a large request opt-in", () => {
     const env = { ...fixture(), VERCEL_ENV: "production" };
-    expect(productionEnvIssues(env)).toHaveLength(1);
-    expect(productionEnvIssues({ ...env, VERCEL_SUPPORT_LARGE_REQUEST_BODY: "1" })).toEqual([]);
+    expect(productionEnvIssues(env)).toEqual(["Missing VAULT_OWNER_NAME", "Missing VAULT_OWNER_INITIALS"]);
+    expect(productionEnvIssues({ ...env, VAULT_OWNER_NAME: "Test", VAULT_OWNER_INITIALS: "T" })).toEqual([]);
   });
 });
 

@@ -12,14 +12,13 @@ Set the following keys in **Project Settings > Environment Variables > Productio
 | `DIRECT_URL` | Required for the build check and Prisma CLI. Use the direct TLS URL for the same endpoint, port, database and schema. Do not use the pooled address. The Neon integration may call the direct value `DATABASE_URL_UNPOOLED`. Map it to `DIRECT_URL` explicitly. |
 | `VAULT_PASSWORD_HASH` | Required. Store the owner's bcrypt hash, never the passphrase. Use cost 12 when generating a new hash. Paste the raw hash in Vercel without quotes. Escape every dollar sign as `\$` in local Next.js dotenv files. |
 | `VAULT_SESSION_SECRET` | Required. Generate at least 32 random bytes with a secure generator and store the hex or base64 string. The minimum accepted length is 32 characters. Changing this value invalidates existing sessions. |
-| `VERCEL_SUPPORT_LARGE_REQUEST_BODY` | Set to `1` in Vercel Production to preserve uploads up to 10 MiB. Also verify the platform requirements below. |
-| `VAULT_OWNER_NAME`, `VAULT_OWNER_INITIALS` | Optional. Defaults are Dinesh and DK. Initials must be 1 to 4 characters. These fields are visible on the login page. |
+| `VAULT_OWNER_NAME`, `VAULT_OWNER_INITIALS` | Required in Production. Initials must be 1 to 4 characters. These fields are visible on the login page. |
 | `VAULT_SESSION_TTL_SECONDS` | Optional positive integer. Defaults to 604800 seconds. |
 | `VAULT_LOGIN_RATE_LIMIT_MAX`, `VAULT_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | Optional positive integers. Defaults are 5 failed attempts per IP in 900 seconds. |
 
 No email, application URL, external file storage, Neon CLI metadata or external rate-limit credentials are used by the app. File processing uses ExcelJS. The scheduled GitHub backup uses separate repository secrets. See [backup and recovery](BACKUP.md).
 
-- [ ] Confirm Fluid compute and Performance memory (4 GB, Pro or Enterprise) before enabling the [large request body beta](https://vercel.com/docs/functions/limitations#request-body-size). The default 4.5 MB limit cannot carry a 10 MiB workbook. The opt-in enables 20 MiB. Next.js buffers up to 16 MiB for multipart and base64 overhead. Test a near-limit synthetic workbook using **Inspect** in an isolated preview.
+- [ ] Test the **Inspect** flow with a synthetic workbook. Imports accept up to 4 MB (4,000,000 bytes) over multipart to leave room for form fields under [Vercel's 4.5 MB request limit](https://vercel.com/docs/functions/limitations#request-body-size). Base64 JSON clients must allow for encoding overhead. No large-request opt-in is required.
 - [ ] Consider a shared login rate limit for `POST /api/auth/login` in Vercel Firewall or at the trusted proxy. VAULT's failed-attempt counters are in memory per running instance and reset on restart. An upstream request limit also counts successful requests.
 - [ ] Confirm the Vercel project, team, production branch, environment scope and current build settings. Check that the linked project points to this private repository. Keep all local reports, screenshots and exports out of uploads.
 

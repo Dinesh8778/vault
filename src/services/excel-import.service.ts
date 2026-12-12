@@ -2,6 +2,7 @@ import type { TransactionType } from "@prisma/client";
 import ExcelJS from "exceljs";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { EXCEL_TOO_LARGE_MESSAGE, MAX_EXCEL_FILE_BYTES } from "@/lib/excel-limits";
 import { parseRupeesToPaise, paiseToSafeNumber } from "@/lib/money";
 import { IST_OFFSET_MS } from "./balance";
 import { classifyHistoricalCategory } from "./category-normalization";
@@ -10,8 +11,6 @@ import { formatIstDateDdMmYyyy } from "./excel-export.service";
 import {
   splitAmountEquallyAcrossRecipients,
 } from "./shared";
-
-export const MAX_EXCEL_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export const excelColumnMappingSchema = z.object({
   date: z.string().nullable().optional().transform((v) => v ?? null),
@@ -143,7 +142,7 @@ export interface ExcelCommitSummary {
 }
 
 /**
- * Validates file extension, byte size limit (10 MB), and ZIP (`PK\x03\x04`) magic header on server.
+ * Validates file extension, byte size limit, and ZIP (`PK\x03\x04`) magic header on server.
  */
 export function assertValidXlsxUpload(fileName: string, buffer: Buffer): void {
   const lower = fileName.trim().toLowerCase();
@@ -161,7 +160,7 @@ export function assertValidXlsxUpload(fileName: string, buffer: Buffer): void {
     throw new ServiceError(
       400,
       "FILE_TOO_LARGE",
-      "Excel file exceeds the 10 MB size limit."
+      EXCEL_TOO_LARGE_MESSAGE
     );
   }
   // `.xlsx` files are OpenXML ZIP archives starting with PK\x03\x04

@@ -2,9 +2,9 @@ import {
   excelColumnMappingSchema,
   excelJsonCommitSchema,
   excelJsonInspectSchema,
-  MAX_EXCEL_FILE_BYTES,
   type ExcelColumnMapping,
 } from "@/services/excel-import.service";
+import { EXCEL_TOO_LARGE_MESSAGE, MAX_EXCEL_FILE_BYTES } from "@/lib/excel-limits";
 import { ServiceError } from "@/services/errors";
 import { invalidJsonResponse, validationErrorResponse } from "./responses";
 
@@ -58,7 +58,7 @@ export async function parseExcelUploadRequest(
           {
             error: {
               code: "FILE_TOO_LARGE",
-              message: "Excel file exceeds the 10 MB size limit.",
+              message: EXCEL_TOO_LARGE_MESSAGE,
             },
           },
           { status: 400 }
@@ -121,7 +121,7 @@ export async function parseExcelUploadRequest(
       throw new ServiceError(
         400,
         "FILE_TOO_LARGE",
-        "Excel file exceeds the 10 MB size limit."
+        EXCEL_TOO_LARGE_MESSAGE
       );
     }
     return {
@@ -144,7 +144,7 @@ export async function parseExcelUploadRequest(
     throw new ServiceError(
       400,
       "FILE_TOO_LARGE",
-      "Excel file exceeds the 10 MB size limit."
+      EXCEL_TOO_LARGE_MESSAGE
     );
   }
   return {

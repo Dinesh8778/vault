@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
+import { parseExcelUploadRequest } from "@/lib/api/excel-upload";
 import { ServiceError } from "@/services/errors";
 import {
   buildVaultExcelWorkbook,
@@ -17,6 +18,29 @@ import {
   type ExcelCatalogCategory,
   type ExcelCatalogPerson,
 } from "@/services/excel-import.service";
+
+describe("Excel upload size limit", () => {
+  it("accepts exactly 4 MB and rejects an extra byte during workbook validation", () => {
+    const buffer = Buffer.alloc(4_000_001);
+    buffer.set([0x50, 0x4b, 0x03, 0x04]);
+    expect(() => assertValidXlsxUpload("test.xlsx", buffer.subarray(0, 4_000_000))).not.toThrow();
+    expect(() => assertValidXlsxUpload("test.xlsx", buffer)).toThrow(/4 MB or less/);
+  });
+
+  it.each(["inspect", "commit"] as const)("rejects oversized multipart files before %s", async (mode) => {
+    const body = new FormData();
+    body.append("file", new File([new Uint8Array(4_000_001)], "test.xlsx"));
+    const request = new Request("http://localhost/api/excel/import/" + mode, { method: "POST", body });
+    const result = await parseExcelUploadRequest(request, mode);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.response.status).toBe(400);
+      expect(await result.response.json()).toMatchObject({
+        error: { code: "FILE_TOO_LARGE", message: expect.stringContaining("4 MB or less") },
+      });
+    }
+  });
+});
 
 const ACCOUNTS: ExcelCatalogAccount[] = [
   { id: "acc-sbi", name: "SBI", slug: "sbi", isActive: true },
