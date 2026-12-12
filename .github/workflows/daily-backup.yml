@@ -1,3 +1,4 @@
+# NOTE: This repository MUST remain private. Backup artifacts contain unencrypted financial ledger snapshots.
 name: Daily VAULT PostgreSQL Backup
 
 on:
@@ -26,11 +27,11 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
-        run: npm run db:backup -- --verify-restore
+        run: npm run backup:db -- --verify-restore
 
       - name: Upload encrypted-at-rest GitHub artifact
         uses: actions/upload-artifact@v4
         with:
           name: vault-db-backup-${{ github.run_number }}
           path: backups/
-          retention-days: 30
+          retention-days: 14

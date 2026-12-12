@@ -86,6 +86,8 @@ Open `http://localhost:3000`. Unauthenticated requests redirect to `/login`.
 - `npm run lint` — Run ESLint
 - `npm run typecheck` — Run `tsc --noEmit`
 - `npm run test` — Run Vitest unit tests (`tests/*.test.ts`)
+- `npm run backup:db` (`db:backup` alias) — Write dated logical JSON, CSV, and `pg_dump` (when installed) backups into `/backups`
+- `npm run opening:calc` — Calculate opening balances as of a given IST date from real balances without writing to the DB
 
 ---
 
@@ -160,12 +162,17 @@ npm run merge:expenses -- --apply --file=./data/Expenses.xlsx
      neon snapshots create --project-id sparkling-snow-33626767 --branch production --name pre-change
      ```
 2. **Automated Daily Logical Backups + Restore Verification**:
-   - [`.github/workflows/daily-backup.yml`](.github/workflows/daily-backup.yml) runs `npm run db:backup -- --verify-restore` daily (`03:00 IST`) when `DATABASE_URL` and `DATABASE_URL_UNPOOLED` are configured in GitHub Repository Secrets, uploading both JSON snapshot and CSV recovery artifacts for 30 days.
-   - Run locally anytime to generate a SHA-256 verified JSON backup + CSV recovery file and verify full PostgreSQL restore parity in an isolated database:
+   - [`.github/workflows/daily-backup.yml`](.github/workflows/daily-backup.yml) runs `npm run backup:db -- --verify-restore` daily (`03:00 IST`) when `DATABASE_URL` and `DATABASE_URL_UNPOOLED` are configured in GitHub Repository Secrets. It uploads the `/backups/` folder as a GitHub Actions artifact (encrypted at rest by GitHub, 14-day retention) without committing dumps to Git — **keep the GitHub repository private**.
+   - Run locally anytime to generate a SHA-256 verified JSON backup + CSV recovery file (`db:backup` is an alias for `backup:db`):
      ```bash
-     npm run db:backup -- --verify-restore
+     npm run backup:db -- --verify-restore
      ```
-3. **CSV Export Recovery**:
+3. **Read-Only Opening Balance Calculator (`opening:calc`)**:
+   - Compute opening balances backward from known real balances as of an IST date (`YYYY-MM-DD`, end of day) across active transactions, settlements, and adjustments in integer paise without writing to PostgreSQL, and write a config JSON ready for `import:money-manager`:
+     ```bash
+     npm run opening:calc -- --as-of=2026-03-31 --SBI=12345.67 --Cash=200 --"PhonePe Wallet"=80 --"Airtel Account"=10
+     ```
+4. **CSV Export Recovery**:
    - Export filtered or full transaction history anytime via `/transactions` (**Export CSV**) or `GET /api/transactions/export`.
 
 ### Vercel Production Deployment

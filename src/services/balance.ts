@@ -349,3 +349,66 @@ export function getCurrentMonthString(now: Date = new Date()): string {
   const { year, month } = getIstDateParts(now);
   return `${year}-${String(month).padStart(2, "0")}`;
 }
+
+/**
+ * Returns the inclusive end-of-day UTC instant (`23:59:59.999+05:30`) for a `YYYY-MM-DD` IST date.
+ */
+export function getIstEndOfDay(dateStr: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) {
+    throw new ServiceError(400, "INVALID_DATE", `Invalid YYYY-MM-DD date: "${dateStr}".`);
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  return new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999) - IST_OFFSET_MS);
+}
+
+/**
+ * Computes an account's opening balance as of `asOfDate` (inclusive, end of IST day)
+ * from its known real balance on that date:
+ *   openingBalance = realBalance - netLedgerChange(active txs, settlements, adjustments <= end of IST day)
+ */
+export function computeOpeningBalanceAsOfDate(input: {
+  accountId: string;
+  asOfDate: string;
+  realBalancePaise: bigint;
+  transactions: ReadonlyArray<BalanceTransactionRecord>;
+  settlements?: ReadonlyArray<BalanceSettlementRecord>;
+  adjustments?: ReadonlyArray<BalanceAdjustmentRecord>;
+}): {
+  netChangePaise: bigint;
+  realBalancePaise: bigint;
+  openingBalancePaise: bigint;
+  breakdown: AccountBalanceBreakdown;
+} {
+  const endOfDayUtc = getIstEndOfDay(input.asOfDate);
+  const cutoffMs = endOfDayUtc.getTime();
+
+  const txsUpToCutoff = input.transactions.filter(
+    (tx) => !tx.isDeleted && tx.occurredAt.getTime() <= cutoffMs
+  );
+  const settlementsUpToCutoff = (input.settlements ?? []).filter(
+    (s) => s.occurredAt.getTime() <= cutoffMs
+  );
+  const adjustmentsUpToCutoff = (input.adjustments ?? []).filter(
+    (a) => a.occurredAt.getTime() <= cutoffMs
+  );
+
+  const breakdown = computeAccountBalanceBreakdown(
+    { id: input.accountId, openingBalancePaise: 0n },
+    txsUpToCutoff,
+    settlementsUpToCutoff,
+    adjustmentsUpToCutoff
+  );
+
+  const netChangePaise = breakdown.balancePaise;
+  const openingBalancePaise = input.realBalancePaise - netChangePaise;
+
+  return {
+    netChangePaise,
+    realBalancePaise: input.realBalancePaise,
+    openingBalancePaise,
+    breakdown,
+  };
+}

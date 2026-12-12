@@ -4,8 +4,11 @@ import {
   computeAccountBalanceBreakdown,
   computeDailySpendSeries,
   computeLedgerTotals,
+  computeOpeningBalanceAsOfDate,
   validateTransactionCategoryAssignment,
   type BalanceAccountRecord,
+  type BalanceAdjustmentRecord,
+  type BalanceSettlementRecord,
   type BalanceTransactionRecord,
   type CategoryValidationTarget,
 } from "@/services/balance";
@@ -298,5 +301,108 @@ describe("Phase 1 Ledger Balances, Transfers, Soft Deletion & Category Validatio
         amountRupees: "185.00",
       }).success
     ).toBe(false);
+  });
+
+  it("computes opening balance from as-of real balance minus net change of income, expense, transfers in/out, settlements, and adjustments in IST", () => {
+    const txs: BalanceTransactionRecord[] = [
+      // +50,000 paise (+₹500.00) income before cutoff
+      {
+        id: "tx-inc",
+        type: "INCOME",
+        amountPaise: 50000n,
+        accountId: SBI.id,
+        toAccountId: null,
+        occurredAt: new Date("2026-03-10T10:00:00.000Z"),
+        isDeleted: false,
+      },
+      // -12,550 paise (-₹125.50) expense on cutoff day at 23:45 IST (18:15 UTC)
+      {
+        id: "tx-exp",
+        type: "EXPENSE",
+        amountPaise: 12550n,
+        accountId: SBI.id,
+        toAccountId: null,
+        occurredAt: new Date("2026-03-31T23:45:00.000+05:30"),
+        isDeleted: false,
+      },
+      // +20,000 paise (+₹200.00) transfer INTO SBI
+      {
+        id: "tx-tin",
+        type: "TRANSFER",
+        amountPaise: 20000n,
+        accountId: PHONEPE.id,
+        toAccountId: SBI.id,
+        occurredAt: new Date("2026-03-15T12:00:00.000Z"),
+        isDeleted: false,
+      },
+      // -7,500 paise (-₹75.00) transfer OUT of SBI
+      {
+        id: "tx-tout",
+        type: "TRANSFER",
+        amountPaise: 7500n,
+        accountId: SBI.id,
+        toAccountId: PHONEPE.id,
+        occurredAt: new Date("2026-03-20T12:00:00.000Z"),
+        isDeleted: false,
+      },
+      // Soft-deleted expense (must be ignored)
+      {
+        id: "tx-del",
+        type: "EXPENSE",
+        amountPaise: 99900n,
+        accountId: SBI.id,
+        toAccountId: null,
+        occurredAt: new Date("2026-03-25T12:00:00.000Z"),
+        isDeleted: true,
+      },
+      // Post-cutoff IST transaction on 2026-04-01 00:05 IST (must be ignored)
+      {
+        id: "tx-after",
+        type: "EXPENSE",
+        amountPaise: 88800n,
+        accountId: SBI.id,
+        toAccountId: null,
+        occurredAt: new Date("2026-04-01T00:05:00.000+05:30"),
+        isDeleted: false,
+      },
+    ];
+
+    const settlements: BalanceSettlementRecord[] = [
+      // +10,000 paise (+₹100.00) settlement received into SBI
+      {
+        id: "set-1",
+        accountId: SBI.id,
+        direction: "RECEIVED",
+        amountPaise: 10000n,
+        occurredAt: new Date("2026-03-22T09:00:00.000Z"),
+      },
+    ];
+
+    const adjustments: BalanceAdjustmentRecord[] = [
+      // -450 paise (-₹4.50) reconciliation adjustment on SBI
+      {
+        id: "adj-1",
+        accountId: SBI.id,
+        amountPaise: -450n,
+        occurredAt: new Date("2026-03-28T09:00:00.000Z"),
+      },
+    ];
+
+    // Expected net change:
+    // +50000 (inc) - 12550 (exp) + 20000 (transfer in) - 7500 (transfer out) + 10000 (settlement) - 450 (adj)
+    // = +59,500 paise (+₹595.00)
+    const realBalancePaise = 1234567n; // ₹12,345.67
+    const result = computeOpeningBalanceAsOfDate({
+      accountId: SBI.id,
+      asOfDate: "2026-03-31",
+      realBalancePaise,
+      transactions: txs,
+      settlements,
+      adjustments,
+    });
+
+    expect(result.netChangePaise).toBe(59500n);
+    expect(result.openingBalancePaise).toBe(1175067n); // ₹11,750.67
+    expect(result.openingBalancePaise + result.netChangePaise).toBe(realBalancePaise);
   });
 });
