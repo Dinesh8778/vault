@@ -333,7 +333,7 @@ export function TransactionsClient({
                         <td className="py-md px-md">
                           <Link
                             href={`/transactions/${tx.id}`}
-                            className="flex flex-col hover:text-primary"
+                            className="flex flex-col justify-center min-h-[44px] hover:text-primary"
                           >
                             <span className="text-on-surface font-medium">
                               {primaryText}
@@ -398,17 +398,17 @@ export function TransactionsClient({
                           )}
                         </td>
                         <td className="py-md px-md text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-sm">
+                          <div className="inline-flex items-center gap-xs">
                             <Link
                               href={`/transactions/${tx.id}`}
-                              className="font-label text-label-md text-primary hover:underline"
+                              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-primary hover:underline"
                             >
                               Detail
                             </Link>
                             <button
                               type="button"
                               onClick={() => openEdit(tx)}
-                              className="font-label text-label-md text-text-secondary hover:text-on-surface"
+                              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-text-secondary hover:text-on-surface"
                             >
                               Edit
                             </button>

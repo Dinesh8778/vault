@@ -281,7 +281,7 @@ export function AccountsClient({
                     <div className="flex items-center gap-sm">
                       <Link
                         href={`/accounts/${account.id}`}
-                        className="font-title text-title-md text-on-surface hover:text-primary"
+                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-primary"
                       >
                         {account.name}
                       </Link>
@@ -396,7 +396,7 @@ export function AccountsClient({
                     <Badge variant="warning">Adjustment</Badge>
                     <Link
                       href={`/accounts/${adj.accountId}`}
-                      className="font-body text-body-md text-on-surface hover:text-primary"
+                      className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md text-on-surface hover:text-primary"
                     >
                       {adj.accountName}
                     </Link>

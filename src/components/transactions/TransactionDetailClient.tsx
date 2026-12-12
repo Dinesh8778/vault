@@ -87,7 +87,7 @@ export function TransactionDetailClient({
           <div className="flex items-center gap-lg">
             <Link
               href="/transactions"
-              className="inline-flex items-center gap-xs font-label text-label-md text-text-secondary hover:text-on-surface"
+              className="inline-flex items-center gap-xs min-h-[44px] font-label text-label-md text-text-secondary hover:text-on-surface"
             >
               <MaterialIcon name="arrow_back" size={16} />
               <span>Back to Transactions</span>
@@ -95,7 +95,7 @@ export function TransactionDetailClient({
             {tx.isShared ? (
               <Link
                 href="/settlements"
-                className="font-label text-label-md text-primary hover:underline"
+                className="inline-flex items-center min-h-[44px] font-label text-label-md text-primary hover:underline"
               >
                 Go to Settlements →
               </Link>
@@ -251,7 +251,7 @@ export function TransactionDetailClient({
                     <div className="flex flex-col">
                       <Link
                         href={`/settlements/${share.personId}`}
-                        className="font-body text-body-md font-medium text-on-surface hover:text-primary"
+                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-primary"
                       >
                         {share.personName}
                       </Link>

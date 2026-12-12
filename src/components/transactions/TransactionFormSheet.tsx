@@ -597,8 +597,8 @@ function TransactionFormContent({
               onClick={() => handleTypeChange(tab)}
               className={
                 active
-                  ? "py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[38px]"
-                  : "py-sm rounded-sm text-text-secondary hover:text-on-surface font-label text-label-xs min-h-[38px] transition-colors duration-state-change"
+                  ? "py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
+                  : "py-sm rounded-sm text-text-secondary hover:text-on-surface font-label text-label-xs min-h-[44px] transition-colors duration-state-change"
               }
             >
               {label}
@@ -624,7 +624,7 @@ function TransactionFormContent({
               setAmountRupees(e.target.value);
               if (error) setError(null);
             }}
-            className="w-full bg-transparent border-0 p-0 font-mono text-mono-xl-mobile text-on-surface placeholder:text-text-muted focus:outline-none focus:ring-0 tabular-nums"
+            className="w-full min-h-[44px] bg-transparent border-0 p-0 font-mono text-mono-xl-mobile text-on-surface placeholder:text-text-muted focus:outline-none focus:ring-0 tabular-nums"
           />
         </div>
       </label>
@@ -742,8 +742,8 @@ function TransactionFormContent({
                   }}
                   className={
                     selected
-                      ? "px-md py-sm rounded bg-surface-raised border border-primary text-primary font-label text-label-md min-h-[38px]"
-                      : "px-md py-sm rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md min-h-[38px] transition-colors duration-state-change"
+                      ? "px-md py-sm rounded bg-surface-raised border border-primary text-primary font-label text-label-md min-w-[44px] min-h-[44px]"
+                      : "px-md py-sm rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md min-w-[44px] min-h-[44px] transition-colors duration-state-change"
                   }
                 >
                   {cat.name}
@@ -772,8 +772,8 @@ function TransactionFormContent({
                   }
                   className={
                     selected
-                      ? "px-sm py-xs rounded-sm bg-positive-tint text-on-positive-tint border border-primary font-label text-label-md min-h-[34px]"
-                      : "px-sm py-xs rounded-sm bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md min-h-[34px]"
+                      ? "px-sm py-xs rounded-sm bg-positive-tint text-on-positive-tint border border-primary font-label text-label-md min-w-[44px] min-h-[44px]"
+                      : "px-sm py-xs rounded-sm bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md min-w-[44px] min-h-[44px]"
                   }
                 >
                   {sub.name}
@@ -787,24 +787,35 @@ function TransactionFormContent({
       {/* Shared Expense Section (Expense only) */}
       {type === "EXPENSE" ? (
         <div className="border border-border rounded-lg bg-surface-raised p-md flex flex-col gap-md">
-          <label className="flex items-center justify-between gap-md cursor-pointer min-h-[32px]">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={isShared}
+            aria-label="Shared expense (split with people)"
+            onClick={() => {
+              const next = !isShared;
+              setIsShared(next);
+              if (!next) setPaidByOther(false);
+            }}
+            className="w-full flex items-center justify-between gap-md cursor-pointer min-h-[44px] text-left"
+          >
             <div className="flex items-center gap-sm">
               <MaterialIcon name="group" size={18} className="text-warning" />
               <span className="font-body text-body-sm font-medium text-on-surface">
                 Shared expense (split with people)
               </span>
             </div>
-            <input
-              type="checkbox"
-              checked={isShared}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                setIsShared(checked);
-                if (!checked) setPaidByOther(false);
-              }}
-              className="w-5 h-5 rounded border-border bg-surface text-primary focus:ring-primary"
-            />
-          </label>
+            <span
+              aria-hidden="true"
+              className={`w-5 h-5 shrink-0 rounded border inline-flex items-center justify-center transition-colors duration-state-change ${
+                isShared
+                  ? "bg-primary border-primary text-on-primary"
+                  : "bg-surface border-border text-transparent"
+              }`}
+            >
+              {isShared ? <MaterialIcon name="check" size={14} /> : null}
+            </span>
+          </button>
 
           {isShared ? (
             <div className="flex flex-col gap-md pt-sm border-t border-border">

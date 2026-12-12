@@ -373,7 +373,7 @@ export function SettingsClient({
                 </span>
                 <Link
                   href="/accounts"
-                  className="font-body text-body-sm text-primary hover:underline"
+                  className="inline-flex items-center min-h-[44px] font-body text-body-sm text-primary hover:underline"
                 >
                   View full balances →
                 </Link>
@@ -443,7 +443,7 @@ export function SettingsClient({
                 </span>
                 <Link
                   href="/settlements"
-                  className="font-body text-body-sm text-primary hover:underline"
+                  className="inline-flex items-center min-h-[44px] font-body text-body-sm text-primary hover:underline"
                 >
                   View settlements →
                 </Link>
@@ -471,7 +471,7 @@ export function SettingsClient({
                       <div className="flex items-center gap-xs">
                         <Link
                           href={`/settlements/${p.id}`}
-                          className="font-body text-body-md text-on-surface hover:text-primary truncate"
+                          className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md text-on-surface hover:text-primary truncate"
                         >
                           {p.name}
                         </Link>
@@ -591,8 +591,8 @@ export function SettingsClient({
                     onClick={() => setKindFilter(tab)}
                     className={
                       kindFilter === tab
-                        ? "px-md py-xs min-h-[44px] rounded bg-surface-raised border border-primary text-primary font-label text-label-md"
-                        : "px-md py-xs min-h-[44px] rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md"
+                        ? "px-md py-xs min-w-[44px] min-h-[44px] rounded bg-surface-raised border border-primary text-primary font-label text-label-md"
+                        : "px-md py-xs min-w-[44px] min-h-[44px] rounded bg-surface-raised border border-border text-text-secondary hover:text-on-surface font-label text-label-md"
                     }
                   >
                     {tab === "ALL" ? "All" : tab === "EXPENSE" ? "Expense" : "Income"}
@@ -610,11 +610,11 @@ export function SettingsClient({
             {filteredCategories.map((cat) => (
               <div key={cat.id} className="py-md flex flex-col gap-sm">
                 <div
-                  className={`flex items-center justify-between gap-md ${
+                  className={`flex flex-wrap items-center justify-between gap-md ${
                     cat.isActive ? "" : "opacity-60"
                   }`}
                 >
-                  <div className="flex items-center gap-sm flex-wrap">
+                  <div className="flex items-center gap-sm flex-wrap min-w-0">
                     <span className="font-body text-body-md font-medium text-on-surface">
                       {cat.name}
                     </span>
@@ -632,11 +632,11 @@ export function SettingsClient({
                     {!cat.isActive ? <Badge variant="warning">Archived</Badge> : null}
                   </div>
 
-                  <div className="flex items-center gap-xs">
+                  <div className="flex items-center gap-xs shrink-0">
                     <button
                       type="button"
                       onClick={() => openNewSubcategory(cat)}
-                      className="px-sm py-xs min-h-[44px] rounded bg-surface-raised border border-border font-label text-label-xs text-primary hover:bg-surface-hover"
+                      className="px-sm py-xs min-h-[44px] shrink-0 rounded bg-surface-raised border border-border font-label text-label-xs text-primary hover:bg-surface-hover"
                     >
                       + Subcategory
                     </button>
@@ -644,7 +644,7 @@ export function SettingsClient({
                       type="button"
                       onClick={() => openEditCategory(cat)}
                       aria-label={`Edit ${cat.name}`}
-                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                      className="w-11 h-11 shrink-0 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
                     >
                       <MaterialIcon name="edit" size={16} />
                     </button>
@@ -654,7 +654,7 @@ export function SettingsClient({
                       aria-label={
                         cat.isActive ? `Archive ${cat.name}` : `Restore ${cat.name}`
                       }
-                      className="w-11 h-11 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+                      className="w-11 h-11 shrink-0 rounded bg-surface-raised border border-border inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
                     >
                       <MaterialIcon
                         name={cat.isActive ? "archive" : "unarchive"}
@@ -676,7 +676,7 @@ export function SettingsClient({
                         <button
                           type="button"
                           onClick={() => openEditCategory(sub)}
-                          className="hover:text-on-surface min-h-[44px] px-xs"
+                          className="hover:text-on-surface min-w-[44px] min-h-[44px] px-sm"
                         >
                           {sub.name}
                         </button>

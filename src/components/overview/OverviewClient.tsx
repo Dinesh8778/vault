@@ -357,7 +357,10 @@ export function OverviewClient({
               <span className="font-label text-label-xs uppercase text-text-secondary">
                 ACCOUNTS
               </span>
-              <Link href="/accounts" className="font-label text-label-md text-primary">
+              <Link
+                href="/accounts"
+                className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-primary"
+              >
                 All {accounts.length}
               </Link>
             </div>
@@ -422,7 +425,10 @@ export function OverviewClient({
               <span className="font-label text-label-xs uppercase text-text-secondary">
                 RECENT ACTIVITY
               </span>
-              <Link href="/transactions" className="font-label text-label-md text-primary">
+              <Link
+                href="/transactions"
+                className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-primary"
+              >
                 Ledger
               </Link>
             </div>
@@ -506,7 +512,10 @@ export function OverviewClient({
               <span className="font-label text-label-xs uppercase text-text-secondary">
                 ACCOUNTS
               </span>
-              <Link href="/accounts" className="font-label text-label-md text-primary hover:underline">
+              <Link
+                href="/accounts"
+                className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-primary hover:underline"
+              >
                 Manage
               </Link>
             </div>
@@ -540,33 +549,28 @@ export function OverviewClient({
 
           {/* Single Money to Collect Metric Panel linked to Settlements */}
           <section className="hidden md:flex bg-surface border border-border rounded-lg p-xl flex-col gap-lg">
-            <div className="flex items-center justify-between gap-md">
+            <Link
+              href="/settlements"
+              className="flex items-center justify-between gap-md min-h-[44px] group"
+            >
               <div className="flex flex-col gap-xs">
-                <Link
-                  href="/settlements"
-                  className="font-label text-label-xs uppercase text-text-secondary hover:text-on-surface"
-                >
+                <span className="font-label text-label-xs uppercase text-text-secondary group-hover:text-on-surface">
                   MONEY TO COLLECT
-                </Link>
-                <Link
-                  href="/settlements"
-                  className="font-mono text-headline-md text-primary tabular-nums hover:underline"
-                >
+                </span>
+                <span className="font-mono text-headline-md text-primary tabular-nums group-hover:underline">
                   {maskOrFormat(moneyToCollect.totalToCollectPaise)}
-                </Link>
+                </span>
               </div>
-              <Link href="/settlements">
-                <Badge
-                  variant={
-                    moneyToCollect.pendingPeopleCount > 0 ? "warning" : "success"
-                  }
-                >
-                  {moneyToCollect.pendingPeopleCount > 0
-                    ? `${moneyToCollect.pendingPeopleCount} PENDING`
-                    : "SETTLED"}
-                </Badge>
-              </Link>
-            </div>
+              <Badge
+                variant={
+                  moneyToCollect.pendingPeopleCount > 0 ? "warning" : "success"
+                }
+              >
+                {moneyToCollect.pendingPeopleCount > 0
+                  ? `${moneyToCollect.pendingPeopleCount} PENDING`
+                  : "SETTLED"}
+              </Badge>
+            </Link>
 
             {moneyToCollect.topPeople.length > 0 ? (
               <div className="flex flex-col divide-y divide-border">
@@ -574,7 +578,7 @@ export function OverviewClient({
                   <Link
                     key={person.personId}
                     href={`/settlements/${person.personId}`}
-                    className="py-sm first:pt-0 last:pb-0 flex items-center justify-between hover:text-primary"
+                    className="min-h-[44px] py-xs flex items-center justify-between hover:text-primary"
                   >
                     <span className="font-body text-body-md text-on-surface">
                       {person.name}
@@ -599,7 +603,7 @@ export function OverviewClient({
               </span>
               <Link
                 href="/settlements"
-                className="font-label text-label-md text-primary hover:underline"
+                className="inline-flex items-center min-h-[44px] font-label text-label-md text-primary hover:underline"
               >
                 Settlements →
               </Link>
@@ -614,7 +618,7 @@ export function OverviewClient({
               </span>
               <Link
                 href="/transactions"
-                className="font-label text-label-md text-primary hover:underline"
+                className="inline-flex items-center min-h-[44px] font-label text-label-md text-primary hover:underline"
               >
                 All transactions
               </Link>

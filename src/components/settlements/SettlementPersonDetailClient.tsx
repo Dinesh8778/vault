@@ -74,7 +74,7 @@ export function SettlementPersonDetailClient({
         <div className="flex flex-col gap-xs">
           <Link
             href="/settlements"
-            className="inline-flex items-center gap-xs font-label text-label-md text-text-secondary hover:text-on-surface mb-xs"
+            className="inline-flex items-center gap-xs min-h-[44px] font-label text-label-md text-text-secondary hover:text-on-surface"
           >
             <MaterialIcon name="arrow_back" size={16} />
             <span>Back to Settlements</span>
@@ -180,7 +180,7 @@ export function SettlementPersonDetailClient({
                   <div className="flex items-center gap-sm">
                     <Link
                       href={`/transactions/${share.transactionId}`}
-                      className="font-body text-body-md font-medium text-on-surface hover:text-primary"
+                      className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-primary"
                     >
                       {share.note ?? share.categoryName ?? "Shared expense"}
                     </Link>
@@ -291,7 +291,7 @@ export function SettlementPersonDetailClient({
                     <button
                       type="button"
                       onClick={() => void handleUndoSettlement(s.id)}
-                      className="font-label text-label-md text-text-secondary hover:text-negative"
+                      className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-text-secondary hover:text-negative"
                     >
                       Undo
                     </button>
@@ -307,7 +307,7 @@ export function SettlementPersonDetailClient({
                       >
                         <Link
                           href={`/transactions/${a.transactionId}`}
-                          className="hover:text-primary"
+                          className="inline-flex items-center min-w-[44px] min-h-[44px] hover:text-primary"
                         >
                           Allocated to {a.transactionNote ?? "Shared expense"} (
                           {formatDateFull(a.transactionDate)})

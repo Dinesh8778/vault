@@ -187,7 +187,7 @@ export function SettlementsClient({
                     <div className="flex items-center gap-sm">
                       <Link
                         href={`/settlements/${item.personId}`}
-                        className="font-title text-title-md text-on-surface hover:text-primary"
+                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-primary"
                       >
                         {item.name}
                       </Link>
@@ -217,7 +217,7 @@ export function SettlementsClient({
                     ) : null}
                     <Link
                       href={`/settlements/${item.personId}`}
-                      className="font-label text-label-md text-primary hover:underline px-xs"
+                      className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] font-label text-label-md text-primary hover:underline px-sm"
                     >
                       View
                     </Link>
@@ -264,7 +264,7 @@ export function SettlementsClient({
                     <div className="flex flex-col gap-xs">
                       <Link
                         href={`/settlements/${item.personId}`}
-                        className="font-title text-title-md text-on-surface hover:text-primary"
+                        className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-primary"
                       >
                         {item.name}
                       </Link>
@@ -286,7 +286,7 @@ export function SettlementsClient({
                     <div className="flex items-center gap-sm">
                       <Link
                         href={`/settlements/${item.personId}`}
-                        className="font-label text-label-md text-text-secondary hover:text-on-surface"
+                        className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-sm font-label text-label-md text-text-secondary hover:text-on-surface"
                       >
                         View
                       </Link>
@@ -323,7 +323,7 @@ export function SettlementsClient({
                   <div className="flex items-center gap-sm">
                     <Link
                       href={`/settlements/${s.personId}`}
-                      className="font-body text-body-md font-medium text-on-surface hover:text-primary"
+                      className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-primary"
                     >
                       {s.personName}
                     </Link>
