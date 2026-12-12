@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { SettlementPersonDetailClient } from "@/components/settlements/SettlementPersonDetailClient";
 import { getServerSession } from "@/lib/auth/middleware";
-import { listAccountsWithBalances } from "@/services/accounts.service";
+import { listAccountOptions } from "@/services/accounts.service";
 import { getCurrentMonthString } from "@/services/balance";
 import { isServiceError } from "@/services/errors";
 import { listPeople } from "@/services/people.service";
@@ -29,7 +29,7 @@ export default async function SettlementPersonDetailPage({
     [detail, people, accRes] = await Promise.all([
       getPersonSettlementDetail(personId),
       listPeople({ includeInactive: false }),
-      listAccountsWithBalances({ includeInactive: false }),
+      listAccountOptions({ includeInactive: false }),
     ]);
   } catch (error) {
     if (isServiceError(error) && error.status === 404) {
@@ -42,9 +42,8 @@ export default async function SettlementPersonDetailPage({
     <SettlementPersonDetailClient
       initialDetail={detail}
       people={people}
-      accounts={accRes.accounts}
+      accounts={accRes}
       currentMonth={getCurrentMonthString()}
-      ownerInitials={session.initials}
     />
   );
 }

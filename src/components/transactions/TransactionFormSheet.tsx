@@ -10,7 +10,7 @@ import {
   paiseToDecimalString,
   parseRupeesToPaise,
 } from "@/lib/money";
-import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
 import {
@@ -22,9 +22,10 @@ import type { TransactionDTO } from "@/services/transactions.service";
 export interface TransactionFormSheetProps {
   open: boolean;
   onClose: () => void;
-  accounts: ReadonlyArray<AccountWithBalanceDTO>;
+  accounts: ReadonlyArray<AccountOptionDTO>;
   categories: ReadonlyArray<CategoryDTO>;
-  people?: ReadonlyArray<PersonDTO>;
+  people: ReadonlyArray<PersonDTO>;
+  onPeopleChange?: (people: PersonDTO[]) => void;
   initialTransaction?: TransactionDTO | null;
   defaultPaidForOthers?: boolean;
   onSaved: () => void;
@@ -47,7 +48,8 @@ export function TransactionFormSheet({
   onClose,
   accounts,
   categories,
-  people = [],
+  people,
+  onPeopleChange,
   initialTransaction = null,
   defaultPaidForOthers = false,
   onSaved,
@@ -121,6 +123,7 @@ export function TransactionFormSheet({
             accounts={accounts}
             categories={categories}
             people={people}
+            onPeopleChange={onPeopleChange}
             initialTransaction={initialTransaction}
             defaultPaidForOthers={defaultPaidForOthers}
             onDirtyChange={setHasUnsavedData}
@@ -136,7 +139,8 @@ function TransactionFormContent({
   onClose,
   accounts,
   categories,
-  people: initialPeople = [],
+  people: initialPeople,
+  onPeopleChange,
   initialTransaction = null,
   defaultPaidForOthers = false,
   onDirtyChange,
@@ -259,21 +263,6 @@ function TransactionFormContent({
     onDirtyChange(hasUnsavedInputs);
   }, [hasUnsavedInputs, onDirtyChange]);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/people")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: { people?: PersonDTO[] } | null) => {
-        if (!cancelled && json?.people) {
-          setPeopleList(json.people);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const compatibleCategories = categories.filter((c) => {
     if (!c.isActive && c.id !== categoryId) return false;
     if (type === "TRANSFER") return false;
@@ -348,11 +337,11 @@ function TransactionFormContent({
         return;
       }
       const added = json.person;
-      setPeopleList((prev) =>
-        [...prev.filter((p) => p.id !== added.id), added].sort((a, b) =>
-          a.name.localeCompare(b.name)
-        )
+      const updated = [...peopleList.filter((p) => p.id !== added.id), added].sort((a, b) =>
+        a.name.localeCompare(b.name)
       );
+      setPeopleList(updated);
+      onPeopleChange?.(updated);
       setNewPersonName("");
       if (!selectedParticipantIds.includes(added.id)) {
         setSelectedParticipantIds((prev) => [...prev, added.id]);

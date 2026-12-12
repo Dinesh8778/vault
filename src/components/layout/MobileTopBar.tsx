@@ -25,7 +25,6 @@ export function MobileTopBar({
       <div className="flex items-center gap-xs shrink-0">
         <Link
           href="/"
-          prefetch={false}
           aria-label="Go to VAULT overview"
           className="inline-flex items-center min-h-[44px] min-w-[44px] px-xs -mx-xs rounded font-headline text-headline-md text-on-background tracking-tight hover:text-strong-accent hover:bg-surface-hover transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2"
         >

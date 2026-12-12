@@ -24,6 +24,5 @@ function createPrismaClient(): PrismaClient {
 
 export const prisma = globalForPrisma.prisma ?? createPrismaClient();
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-}
+// Reuse the pool across route bundles in the same warm server process.
+globalForPrisma.prisma = prisma;

@@ -2,10 +2,10 @@ import { redirect } from "next/navigation";
 import { SettingsClient } from "@/components/settings/SettingsClient";
 import { getServerSession } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db";
-import { listAccountsWithBalances } from "@/services/accounts.service";
+import { listAccountOptions } from "@/services/accounts.service";
 import { getCurrentMonthString } from "@/services/balance";
 import { listCategoriesHierarchy } from "@/services/categories.service";
-import { listExcelImportHistory } from "@/services/excel-import.service";
+import { listExcelImportHistory } from "@/services/excel-history.service";
 import { listPeople } from "@/services/people.service";
 import { getVaultSettings } from "@/services/safe-to-spend.service";
 import { paiseToSafeNumber } from "@/lib/money";
@@ -18,7 +18,7 @@ export default async function SettingsPage() {
     redirect("/login");
   }
 
-  let accounts: Awaited<ReturnType<typeof listAccountsWithBalances>>["accounts"] = [];
+  let accounts: Awaited<ReturnType<typeof listAccountOptions>> = [];
   let categories: Awaited<ReturnType<typeof listCategoriesHierarchy>> = [];
   let people: Awaited<ReturnType<typeof listPeople>> = [];
   let excelImportHistory: Awaited<ReturnType<typeof listExcelImportHistory>> = [];
@@ -29,7 +29,7 @@ export default async function SettingsPage() {
     try {
       const [accRes, catRes, pplRes, reviewCount, vaultSettings, importHistory] =
         await Promise.all([
-          listAccountsWithBalances({ includeInactive: true }),
+          listAccountOptions({ includeInactive: true }),
           listCategoriesHierarchy({ includeInactive: true }),
           listPeople({ includeInactive: true }),
           prisma.importReviewItem.count({
@@ -38,7 +38,7 @@ export default async function SettingsPage() {
           getVaultSettings(),
           listExcelImportHistory(),
         ]);
-      accounts = accRes.accounts;
+      accounts = accRes;
       categories = catRes;
       people = pplRes;
       excelImportHistory = importHistory;
@@ -58,7 +58,6 @@ export default async function SettingsPage() {
       pendingMergeReviewCount={pendingMergeReviewCount}
       initialMonthlyReservePaise={monthlyReservePaise}
       currentMonth={getCurrentMonthString()}
-      ownerInitials={session.initials}
     />
   );
 }

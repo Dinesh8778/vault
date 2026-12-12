@@ -2,20 +2,19 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { VaultShell } from "@/components/layout/VaultShell";
+import { VaultPage } from "@/components/layout/VaultShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { InputField } from "@/components/ui/InputField";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
-import { formatDateFull, formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatDateFull } from "@/lib/date";
 import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
 import type { AccountHistoryResponseDTO } from "@/services/adjustments.service";
 
 export interface AccountDetailClientProps {
   initialData: AccountHistoryResponseDTO;
   currentMonth: string;
-  ownerInitials: string;
 }
 
 function getTodayDateString(): string {
@@ -29,7 +28,6 @@ function getTodayDateString(): string {
 export function AccountDetailClient({
   initialData,
   currentMonth,
-  ownerInitials,
 }: AccountDetailClientProps) {
   const [data, setData] = useState<AccountHistoryResponseDTO>(initialData);
   const [reconcileOpen, setReconcileOpen] = useState(false);
@@ -107,12 +105,9 @@ export function AccountDetailClient({
   const netTransferPaise = account.transferInPaise - account.transferOutPaise;
 
   return (
-    <VaultShell
-      activeNavId="accounts"
-      ownerInitials={ownerInitials}
+    <VaultPage
       month={currentMonth}
-      monthLabel={formatMonthLong(currentMonth)}
-      monthShortLabel={formatMonthShort(currentMonth)}
+      onTransactionSaved={() => void refreshHistory()}
     >
       <div className="flex flex-wrap items-end justify-between gap-md">
         <div className="flex flex-col gap-xs">
@@ -225,6 +220,7 @@ export function AccountDetailClient({
                     {item.transactionId ? (
                       <Link
                         href={`/transactions/${item.transactionId}`}
+                        prefetch={false}
                         className="font-body text-body-md text-on-surface hover:text-strong-accent"
                       >
                         {item.label}
@@ -338,6 +334,6 @@ export function AccountDetailClient({
           </Button>
         </form>
       </ResponsiveOverlay>
-    </VaultShell>
+    </VaultPage>
   );
 }

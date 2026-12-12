@@ -326,12 +326,8 @@ export async function getOverviewMoneyToCollect(): Promise<OverviewMoneyToCollec
 export async function getPersonSettlementDetail(
   personId: string
 ): Promise<PersonSettlementDetailDTO> {
-  const person = await prisma.person.findUnique({ where: { id: personId } });
-  if (!person) {
-    throw new ServiceError(404, "PERSON_NOT_FOUND", "Person not found.");
-  }
-
-  const [rawShares, rawSettlements] = await Promise.all([
+  const [person, rawShares, rawSettlements] = await Promise.all([
+    prisma.person.findUnique({ where: { id: personId } }),
     prisma.transactionShare.findMany({
       where: {
         personId,
@@ -371,6 +367,10 @@ export async function getPersonSettlementDetail(
       },
     }),
   ]);
+
+  if (!person) {
+    throw new ServiceError(404, "PERSON_NOT_FOUND", "Person not found.");
+  }
 
   let owedToMeTotal = 0n;
   let owedToMeSettled = 0n;

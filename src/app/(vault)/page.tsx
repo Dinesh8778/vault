@@ -64,7 +64,6 @@ export default async function OverviewPage() {
       initialOverview={initialOverview}
       initialCategories={initialCategories}
       initialPeople={initialPeople}
-      ownerInitials={session.initials}
     />
   );
 }

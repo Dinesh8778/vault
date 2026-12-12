@@ -30,7 +30,6 @@ export function MobileBottomNav({
       >
         <Link
           href="/"
-          prefetch={false}
           aria-current={activeId === "overview" ? "page" : undefined}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] gap-xs ${
             activeId === "overview" ? "text-strong-accent" : "text-text-secondary"
@@ -42,7 +41,6 @@ export function MobileBottomNav({
 
         <Link
           href="/transactions"
-          prefetch={false}
           aria-current={activeId === "transactions" ? "page" : undefined}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] gap-xs ${
             activeId === "transactions" ? "text-strong-accent" : "text-text-secondary"
@@ -64,7 +62,6 @@ export function MobileBottomNav({
 
         <Link
           href="/settlements"
-          prefetch={false}
           aria-current={activeId === "settlements" ? "page" : undefined}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] gap-xs ${
             activeId === "settlements" ? "text-strong-accent" : "text-text-secondary"
@@ -99,7 +96,6 @@ export function MobileBottomNav({
             <Link
               key={item.id}
               href={item.href}
-              prefetch={false}
               onClick={() => setMoreOpen(false)}
               className="p-md rounded bg-surface-raised border border-border flex items-center justify-between gap-sm text-on-surface min-h-[48px] hover:bg-surface-hover"
             >

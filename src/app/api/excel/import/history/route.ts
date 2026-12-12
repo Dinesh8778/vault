@@ -1,6 +1,6 @@
 import { requireApiAuth } from "@/lib/auth/middleware";
 import { handleServiceError, jsonNoStore } from "@/lib/api/responses";
-import { listExcelImportHistory } from "@/services/excel-import.service";
+import { listExcelImportHistory } from "@/services/excel-history.service";
 
 export async function GET(request: Request) {
   const auth = await requireApiAuth(request);

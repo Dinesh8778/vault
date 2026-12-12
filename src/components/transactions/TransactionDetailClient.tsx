@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { VaultShell } from "@/components/layout/VaultShell";
+import { VaultPage } from "@/components/layout/VaultShell";
 import { SettlementFormSheet } from "@/components/settlements/SettlementFormSheet";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
-import { formatDateFull, formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatDateFull } from "@/lib/date";
 import { formatInrFromPaise } from "@/lib/money";
-import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
 import type { TransactionDTO } from "@/services/transactions.service";
@@ -18,11 +18,10 @@ import { TransactionFormSheet } from "./TransactionFormSheet";
 
 export interface TransactionDetailClientProps {
   initialTransaction: TransactionDTO;
-  accounts: AccountWithBalanceDTO[];
+  accounts: AccountOptionDTO[];
   categories: CategoryDTO[];
   people: PersonDTO[];
   currentMonth: string;
-  ownerInitials: string;
 }
 
 function getInitials(name: string): string {
@@ -37,7 +36,6 @@ export function TransactionDetailClient({
   categories,
   people,
   currentMonth,
-  ownerInitials,
 }: TransactionDetailClientProps) {
   const router = useRouter();
   const [tx, setTx] = useState<TransactionDTO>(initialTransaction);
@@ -75,12 +73,12 @@ export function TransactionDetailClient({
     tx.isShared && tx.mySharePaise !== null ? tx.mySharePaise : tx.amountPaise;
 
   return (
-    <VaultShell
-      activeNavId="transactions"
-      ownerInitials={ownerInitials}
+    <VaultPage
       month={currentMonth}
-      monthLabel={formatMonthLong(currentMonth)}
-      monthShortLabel={formatMonthShort(currentMonth)}
+      accounts={accounts}
+      categories={categories}
+      people={peopleList}
+      onPeopleChange={setPeopleList}
       onTransactionSaved={() => void refreshTransaction()}
     >
       <div className="max-w-[1120px] w-full mx-auto flex flex-col gap-xl">
@@ -252,6 +250,7 @@ export function TransactionDetailClient({
                     <div className="flex flex-col">
                       <Link
                         href={`/settlements/${share.personId}`}
+                        prefetch={false}
                         className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent"
                       >
                         {share.personName}
@@ -367,6 +366,7 @@ export function TransactionDetailClient({
         accounts={accounts}
         categories={categories}
         people={peopleList}
+        onPeopleChange={setPeopleList}
         initialTransaction={tx}
         onSaved={() => void refreshTransaction()}
       />
@@ -388,6 +388,6 @@ export function TransactionDetailClient({
         }
         onSaved={() => void refreshTransaction()}
       />
-    </VaultShell>
+    </VaultPage>
   );
 }

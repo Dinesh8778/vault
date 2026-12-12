@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { TransactionsClient } from "@/components/transactions/TransactionsClient";
 import { getServerSession } from "@/lib/auth/middleware";
-import { listAccountsWithBalances } from "@/services/accounts.service";
+import { listAccountOptions } from "@/services/accounts.service";
 import { getCurrentMonthString } from "@/services/balance";
 import { listCategoriesHierarchy } from "@/services/categories.service";
 import { listPeople } from "@/services/people.service";
@@ -33,7 +33,7 @@ export default async function TransactionsPage() {
     },
     nextCursor: null,
   };
-  let accounts: Awaited<ReturnType<typeof listAccountsWithBalances>>["accounts"] = [];
+  let accounts: Awaited<ReturnType<typeof listAccountOptions>> = [];
   let categories: Awaited<ReturnType<typeof listCategoriesHierarchy>> = [];
   let people: Awaited<ReturnType<typeof listPeople>> = [];
 
@@ -41,12 +41,12 @@ export default async function TransactionsPage() {
     try {
       const [txRes, accRes, catRes, pplRes] = await Promise.all([
         listTransactions({ month: currentMonth, limit: 25 }),
-        listAccountsWithBalances({ includeInactive: false }),
+        listAccountOptions({ includeInactive: false }),
         listCategoriesHierarchy({ includeInactive: false }),
         listPeople({ includeInactive: false }),
       ]);
       ledger = txRes;
-      accounts = accRes.accounts;
+      accounts = accRes;
       categories = catRes;
       people = pplRes;
     } catch (error) {
@@ -64,7 +64,6 @@ export default async function TransactionsPage() {
       initialAccounts={accounts}
       initialCategories={categories}
       initialPeople={people}
-      ownerInitials={session.initials}
     />
   );
 }

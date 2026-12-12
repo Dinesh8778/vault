@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { VaultShell } from "@/components/layout/VaultShell";
+import { VaultPage } from "@/components/layout/VaultShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
-import { formatDateFull, formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatDateFull } from "@/lib/date";
 import { formatInrFromPaise } from "@/lib/money";
-import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { PersonDTO } from "@/services/people.service";
 import type { PersonSettlementDetailDTO } from "@/services/settlements.service";
 import {
@@ -19,19 +19,18 @@ import {
 export interface SettlementPersonDetailClientProps {
   initialDetail: PersonSettlementDetailDTO;
   people: PersonDTO[];
-  accounts: AccountWithBalanceDTO[];
+  accounts: AccountOptionDTO[];
   currentMonth: string;
-  ownerInitials: string;
 }
 
 export function SettlementPersonDetailClient({
   initialDetail,
-  people,
+  people: initialPeople,
   accounts,
   currentMonth,
-  ownerInitials,
 }: SettlementPersonDetailClientProps) {
   const [detail, setDetail] = useState<PersonSettlementDetailDTO>(initialDetail);
+  const [people, setPeople] = useState(initialPeople);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [direction, setDirection] = useState<"RECEIVED" | "PAID">(
     initialDetail.owedToMeRemainingPaise > 0 ? "RECEIVED" : "PAID"
@@ -81,12 +80,11 @@ export function SettlementPersonDetailClient({
   }
 
   return (
-    <VaultShell
-      activeNavId="settlements"
-      ownerInitials={ownerInitials}
+    <VaultPage
       month={currentMonth}
-      monthLabel={formatMonthLong(currentMonth)}
-      monthShortLabel={formatMonthShort(currentMonth)}
+      accounts={accounts}
+      people={people}
+      onPeopleChange={setPeople}
       onTransactionSaved={() => void refreshDetail()}
     >
       <div className="flex flex-wrap items-start justify-between gap-md">
@@ -220,6 +218,7 @@ export function SettlementPersonDetailClient({
                   <div className="flex items-center gap-sm">
                     <Link
                       href={`/transactions/${share.transactionId}`}
+                      prefetch={false}
                       className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent"
                     >
                       {share.note ??
@@ -350,6 +349,7 @@ export function SettlementPersonDetailClient({
                       >
                         <Link
                           href={`/transactions/${a.transactionId}`}
+                          prefetch={false}
                           className="inline-flex items-center min-w-[44px] min-h-[44px] hover:text-strong-accent"
                         >
                           Allocated to {a.transactionNote ?? "Shared expense"} (
@@ -372,6 +372,7 @@ export function SettlementPersonDetailClient({
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         people={people}
+        onPersonCreated={(person) => setPeople((prev) => [...prev, person])}
         accounts={accounts}
         pendingByPerson={{
           [detail.person.id]: {
@@ -384,6 +385,6 @@ export function SettlementPersonDetailClient({
         defaultAmountPaise={amountPaise}
         onSaved={handleSaved}
       />
-    </VaultShell>
+    </VaultPage>
   );
 }

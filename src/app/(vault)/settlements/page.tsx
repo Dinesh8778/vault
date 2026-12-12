@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { SettlementsClient } from "@/components/settlements/SettlementsClient";
 import { getServerSession } from "@/lib/auth/middleware";
-import { listAccountsWithBalances } from "@/services/accounts.service";
+import { listAccountOptions } from "@/services/accounts.service";
 import {
   listAdvancesSummary,
   type AdvancesSummaryDTO,
@@ -31,7 +31,7 @@ export default async function SettlementsPage() {
     recentSettlements: [],
   };
   let people: Awaited<ReturnType<typeof listPeople>> = [];
-  let accounts: Awaited<ReturnType<typeof listAccountsWithBalances>>["accounts"] = [];
+  let accounts: Awaited<ReturnType<typeof listAccountOptions>> = [];
   let advancesSummary: AdvancesSummaryDTO = {
     totalAdvancesOwedPaise: 0,
     pendingPeopleCount: 0,
@@ -45,12 +45,12 @@ export default async function SettlementsPage() {
       const [sumRes, pplRes, accRes, advRes] = await Promise.all([
         listSettlementsSummary(),
         listPeople({ includeInactive: false }),
-        listAccountsWithBalances({ includeInactive: false }),
+        listAccountOptions({ includeInactive: false }),
         listAdvancesSummary(),
       ]);
       summary = sumRes;
       people = pplRes;
-      accounts = accRes.accounts;
+      accounts = accRes;
       advancesSummary = advRes;
     } catch (error) {
       console.error("Failed to load Settlements page.", process.env.NODE_ENV === "development" ? error : "");
@@ -64,7 +64,6 @@ export default async function SettlementsPage() {
       initialPeople={people}
       initialAccounts={accounts}
       currentMonth={getCurrentMonthString()}
-      ownerInitials={session.initials}
     />
   );
 }

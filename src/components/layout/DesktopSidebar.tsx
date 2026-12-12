@@ -24,7 +24,6 @@ export function DesktopSidebar({
         <div className="flex flex-col items-center gap-lg">
           <Link
             href="/"
-            prefetch={false}
             aria-label="Go to VAULT overview"
             className="w-11 h-11 rounded bg-surface-raised border border-border font-headline text-label-md text-on-surface flex items-center justify-center hover:bg-surface-hover hover:border-strong-accent/50 transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2"
           >
@@ -47,7 +46,6 @@ export function DesktopSidebar({
                 <Link
                   key={item.id}
                   href={item.href}
-                  prefetch={false}
                   aria-label={item.label}
                   aria-current={isActive ? "page" : undefined}
                   className={
@@ -107,7 +105,6 @@ function SidebarContent({
       <div className="px-sm pt-xs flex items-start justify-between gap-sm">
         <Link
           href="/"
-          prefetch={false}
           onClick={onCloseDrawer}
           aria-label="Go to VAULT overview"
           className="flex-1 flex flex-col gap-xs rounded p-xs -m-xs hover:bg-surface-hover transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2 min-h-[44px] justify-center"
@@ -141,7 +138,6 @@ function SidebarContent({
             <Link
               key={item.id}
               href={item.href}
-              prefetch={false}
               onClick={onCloseDrawer}
               aria-current={isActive ? "page" : undefined}
               className={

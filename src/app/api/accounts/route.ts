@@ -6,7 +6,7 @@ import {
   validationErrorResponse,
 } from "@/lib/api/responses";
 import { createAccountSchema } from "@/lib/validation/accounts";
-import { createAccount, listAccountsWithBalances } from "@/services/accounts.service";
+import { createAccount, listAccountOptions, listAccountsWithBalances } from "@/services/accounts.service";
 
 export async function GET(request: Request) {
   const auth = await requireApiAuth(request);
@@ -16,6 +16,9 @@ export async function GET(request: Request) {
   const includeInactive = searchParams.get("includeInactive") === "true";
 
   try {
+    if (searchParams.get("view") === "options") {
+      return jsonNoStore({ accounts: await listAccountOptions({ includeInactive }) });
+    }
     const result = await listAccountsWithBalances({ includeInactive });
     return jsonNoStore({
       accounts: result.accounts,

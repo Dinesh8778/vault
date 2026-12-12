@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { TransactionDetailClient } from "@/components/transactions/TransactionDetailClient";
 import { getServerSession } from "@/lib/auth/middleware";
-import { listAccountsWithBalances } from "@/services/accounts.service";
+import { listAccountOptions } from "@/services/accounts.service";
 import { getCurrentMonthString } from "@/services/balance";
 import { listCategoriesHierarchy } from "@/services/categories.service";
 import { isServiceError } from "@/services/errors";
@@ -30,7 +30,7 @@ export default async function TransactionDetailPage({
   try {
     [tx, accRes, categories, people] = await Promise.all([
       getTransactionById(id),
-      listAccountsWithBalances({ includeInactive: false }),
+      listAccountOptions({ includeInactive: false }),
       listCategoriesHierarchy({ includeInactive: false }),
       listPeople({ includeInactive: false }),
     ]);
@@ -44,11 +44,10 @@ export default async function TransactionDetailPage({
   return (
     <TransactionDetailClient
       initialTransaction={tx}
-      accounts={accRes.accounts}
+      accounts={accRes}
       categories={categories}
       people={people}
       currentMonth={getCurrentMonthString()}
-      ownerInitials={session.initials}
     />
   );
 }

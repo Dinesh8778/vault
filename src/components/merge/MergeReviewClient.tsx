@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { VaultShell } from "@/components/layout/VaultShell";
+import { VaultPage } from "@/components/layout/VaultShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { InputField } from "@/components/ui/InputField";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
-import { formatDateFull, formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatDateFull } from "@/lib/date";
 import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
-import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { MergeReviewItemDTO } from "@/services/merge/expenses.merger";
 
@@ -37,11 +38,10 @@ export interface MergeReviewClientProps {
     unmatchedCount?: number;
     totalsConsistent?: boolean;
   } | null;
-  accounts: AccountWithBalanceDTO[];
+  accounts: AccountOptionDTO[];
   categories: CategoryDTO[];
   recentTransactions: LedgerPickerTransaction[];
   currentMonth: string;
-  ownerInitials: string;
 }
 
 function summarizeRawRow(raw: Record<string, unknown>): string {
@@ -83,8 +83,8 @@ export function MergeReviewClient({
   categories,
   recentTransactions,
   currentMonth,
-  ownerInitials,
 }: MergeReviewClientProps) {
+  const router = useRouter();
   const [items, setItems] = useState<MergeReviewItemDTO[]>(initialItems);
   const [statusFilter, setStatusFilter] = useState<"PENDING" | "RESOLVED" | "DISMISSED" | "ALL">("PENDING");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -274,12 +274,11 @@ export function MergeReviewClient({
   });
 
   return (
-    <VaultShell
-      activeNavId="settings"
-      ownerInitials={ownerInitials}
+    <VaultPage
       month={currentMonth}
-      monthLabel={formatMonthLong(currentMonth)}
-      monthShortLabel={formatMonthShort(currentMonth)}
+      onTransactionSaved={() => router.refresh()}
+      accounts={accounts}
+      categories={categories}
     >
       <div className="flex flex-wrap items-center justify-between gap-md">
         <div className="flex flex-col gap-xs">
@@ -575,6 +574,7 @@ export function MergeReviewClient({
                     {item.resolvedTransactionId ? (
                       <Link
                         href={`/transactions/${item.resolvedTransactionId}`}
+                        prefetch={false}
                         className="text-strong-accent hover:underline"
                       >
                         View linked transaction →
@@ -760,6 +760,6 @@ export function MergeReviewClient({
           </Button>
         </form>
       </ResponsiveOverlay>
-    </VaultShell>
+    </VaultPage>
   );
 }

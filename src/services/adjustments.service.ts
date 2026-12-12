@@ -148,14 +148,9 @@ export async function listAllAccountAdjustments(): Promise<AccountAdjustmentDTO[
 export async function getAccountHistory(
   accountId: string
 ): Promise<AccountHistoryResponseDTO> {
-  const { accounts } = await listAccountsWithBalances({ includeInactive: true });
-  const account = accounts.find((a) => a.id === accountId);
-  if (!account) {
-    throw new ServiceError(404, "ACCOUNT_NOT_FOUND", "Account not found.");
-  }
-
-  const [transactions, settlements, adjustments, advances, advanceRepayments] =
+  const [{ accounts }, transactions, settlements, adjustments, advances, advanceRepayments] =
     await Promise.all([
+      listAccountsWithBalances({ includeInactive: true, accountId }),
       prisma.transaction.findMany({
         where: {
           isDeleted: false,
@@ -195,6 +190,11 @@ export async function getAccountHistory(
         include: { person: { select: { id: true, name: true } } },
       }),
     ]);
+
+  const account = accounts.find((a) => a.id === accountId);
+  if (!account) {
+    throw new ServiceError(404, "ACCOUNT_NOT_FOUND", "Account not found.");
+  }
 
   const adjustmentDTOs: AccountAdjustmentDTO[] = adjustments.map((r) => ({
     id: r.id,

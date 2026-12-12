@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { VaultShell } from "@/components/layout/VaultShell";
+import { VaultPage } from "@/components/layout/VaultShell";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -13,10 +12,9 @@ import {
   formatDayShort,
   formatIstDateKey,
   formatMonthLong,
-  formatMonthShort,
 } from "@/lib/date";
 import { formatInrFromPaise } from "@/lib/money";
-import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
 import type {
@@ -38,10 +36,9 @@ export interface TransactionsClientProps {
   };
   initialTypeCounts?: TransactionTypeCounts;
   initialNextCursor: string | null;
-  initialAccounts: AccountWithBalanceDTO[];
+  initialAccounts: AccountOptionDTO[];
   initialCategories: CategoryDTO[];
   initialPeople: PersonDTO[];
-  ownerInitials: string;
 }
 
 export function TransactionsClient({
@@ -53,7 +50,6 @@ export function TransactionsClient({
   initialAccounts,
   initialCategories,
   initialPeople,
-  ownerInitials,
 }: TransactionsClientProps) {
   const [month, setMonth] = useState(initialMonth);
   const [typeFilter, setTypeFilter] = useState<TransactionTypeFilter>("ALL");
@@ -71,12 +67,11 @@ export function TransactionsClient({
     }
   );
   const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
-  const [accounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
+  const [accounts] = useState<AccountOptionDTO[]>(initialAccounts);
   const [categories] = useState<CategoryDTO[]>(initialCategories);
-  const [people] = useState<PersonDTO[]>(initialPeople);
+  const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
   const [loading, setLoading] = useState(false);
 
-  const router = useRouter();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
 
@@ -175,7 +170,6 @@ export function TransactionsClient({
       setDeleteError(null);
       setToastMessage("Transaction deleted and moved to history.");
       await fetchLedger({ month, typeFilter, accountId, categoryId });
-      router.refresh();
     } catch {
       setDeleteError("Network error while deleting transaction.");
     } finally {
@@ -281,17 +275,10 @@ export function TransactionsClient({
   const exportHref = `/api/transactions/export?${exportQuery.toString()}`;
 
   return (
-    <VaultShell
-      activeNavId="transactions"
-      ownerInitials={ownerInitials}
+    <VaultPage
       month={month}
-      monthLabel={formatMonthLong(month)}
-      monthShortLabel={formatMonthShort(month)}
       onMonthChange={(nextMonth) => applyFilters({ month: nextMonth })}
       onQuickAddOverride={openCreate}
-      onTransactionSaved={() =>
-        void fetchLedger({ month, typeFilter, accountId, categoryId })
-      }
     >
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-md">
@@ -582,6 +569,7 @@ export function TransactionsClient({
                         <td className="py-md px-md">
                           <Link
                             href={`/transactions/${tx.id}`}
+                            prefetch={false}
                             className="flex flex-col justify-center min-h-[44px] hover:text-strong-accent"
                           >
                             <span className="text-on-surface font-medium">
@@ -650,6 +638,7 @@ export function TransactionsClient({
                           <div className="inline-flex items-center gap-xs">
                             <Link
                               href={`/transactions/${tx.id}`}
+                              prefetch={false}
                               aria-label={`View details for ${primaryText}`}
                               className="inline-flex items-center gap-xs justify-center min-w-[44px] min-h-[44px] px-xs rounded font-label text-label-md text-strong-accent hover:bg-surface-hover transition-colors duration-state-change"
                             >
@@ -709,6 +698,7 @@ export function TransactionsClient({
                       <div key={tx.id} className="flex flex-col">
                         <Link
                           href={`/transactions/${tx.id}`}
+                          prefetch={false}
                           className="w-full text-left p-md flex items-center justify-between gap-md active:bg-surface-hover min-h-[60px]"
                         >
                           <div className="flex items-center gap-md min-w-0">
@@ -775,6 +765,7 @@ export function TransactionsClient({
                         <div className="px-sm py-xs border-t border-border/60 flex items-center justify-end gap-xs">
                           <Link
                             href={`/transactions/${tx.id}`}
+                            prefetch={false}
                             aria-label={`View details for ${rowTitle}`}
                             className="inline-flex items-center gap-xs justify-center min-w-[44px] min-h-[44px] px-sm rounded font-label text-label-md text-strong-accent hover:bg-surface-hover transition-colors duration-state-change"
                           >
@@ -845,10 +836,10 @@ export function TransactionsClient({
         accounts={accounts}
         categories={categories}
         people={people}
+        onPeopleChange={setPeople}
         initialTransaction={editingTx}
         onSaved={() => {
           void fetchLedger({ month, typeFilter, accountId, categoryId });
-          router.refresh();
         }}
       />
 
@@ -996,7 +987,7 @@ export function TransactionsClient({
           </button>
         </div>
       ) : null}
-    </VaultShell>
+    </VaultPage>
   );
 }
 

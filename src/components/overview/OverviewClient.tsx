@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { VaultShell } from "@/components/layout/VaultShell";
+import { VaultPage } from "@/components/layout/VaultShell";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -20,18 +20,16 @@ export interface OverviewClientProps {
   initialOverview: OverviewSummaryDTO;
   initialCategories: CategoryDTO[];
   initialPeople: PersonDTO[];
-  ownerInitials: string;
 }
 
 export function OverviewClient({
   initialOverview,
   initialCategories,
   initialPeople,
-  ownerInitials,
 }: OverviewClientProps) {
   const [overview, setOverview] = useState<OverviewSummaryDTO>(initialOverview);
   const [categories] = useState<CategoryDTO[]>(initialCategories);
-  const [people] = useState<PersonDTO[]>(initialPeople);
+  const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
   const [amountsHidden, setAmountsHidden] = useState(false);
   const [loadingMonth, setLoadingMonth] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -127,15 +125,10 @@ export function OverviewClient({
   const hasAnySpend = dailySpendSeries.some((point) => point.amountPaise > 0);
 
   return (
-    <VaultShell
-      activeNavId="overview"
-      ownerInitials={ownerInitials}
+    <VaultPage
       month={overview.month}
-      monthLabel={monthLong}
-      monthShortLabel={monthShort}
       onMonthChange={handleMonthChange}
       onQuickAddOverride={openCreateSheet}
-      onTransactionSaved={() => void refreshOverview(overview.month)}
     >
       {/* Editorial Asymmetric Split: 8fr Left / 4fr Right */}
       <div className="grid grid-cols-12 gap-xl items-start">
@@ -330,7 +323,6 @@ export function OverviewClient({
           {/* Mobile Single Money-to-Collect Card linked to Settlements */}
           <Link
             href="/settlements"
-            prefetch={false}
             className="md:hidden bg-surface border border-border rounded-lg p-lg flex items-center justify-between gap-md hover:bg-surface-raised transition-colors duration-state-change"
           >
             <div className="flex flex-col gap-xs">
@@ -361,7 +353,6 @@ export function OverviewClient({
               </span>
               <Link
                 href="/accounts"
-                prefetch={false}
                 className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-strong-accent"
               >
                 All {accounts.length}
@@ -372,7 +363,6 @@ export function OverviewClient({
                 <Link
                   key={account.id}
                   href="/accounts"
-                  prefetch={false}
                   className="shrink-0 w-[156px] bg-surface border border-border rounded-lg p-md flex flex-col gap-xs hover:bg-surface-raised transition-colors duration-state-change"
                 >
                   <span className="font-body text-body-sm text-text-secondary truncate">
@@ -431,7 +421,6 @@ export function OverviewClient({
               </span>
               <Link
                 href="/transactions"
-                prefetch={false}
                 className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-strong-accent"
               >
                 Ledger
@@ -520,7 +509,6 @@ export function OverviewClient({
               </span>
               <Link
                 href="/accounts"
-                prefetch={false}
                 className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-strong-accent hover:underline"
               >
                 Manage
@@ -558,7 +546,6 @@ export function OverviewClient({
           <section className="hidden md:flex bg-surface border border-border rounded-lg p-xl flex-col gap-lg">
             <Link
               href="/settlements"
-              prefetch={false}
               className="flex items-center justify-between gap-md min-h-[44px] group"
             >
               <div className="flex flex-col gap-xs">
@@ -612,7 +599,6 @@ export function OverviewClient({
               </span>
               <Link
                 href="/settlements"
-                prefetch={false}
                 className="inline-flex items-center min-h-[44px] font-label text-label-md text-strong-accent hover:underline"
               >
                 Settlements →
@@ -628,7 +614,6 @@ export function OverviewClient({
               </span>
               <Link
                 href="/transactions"
-                prefetch={false}
                 className="inline-flex items-center min-h-[44px] font-label text-label-md text-strong-accent hover:underline"
               >
                 All transactions
@@ -678,6 +663,7 @@ export function OverviewClient({
         accounts={accounts}
         categories={categories}
         people={people}
+        onPeopleChange={setPeople}
         initialTransaction={editingTx}
         onSaved={() => void refreshOverview(overview.month)}
       />
@@ -713,7 +699,7 @@ export function OverviewClient({
           </Button>
         </form>
       </ResponsiveOverlay>
-    </VaultShell>
+    </VaultPage>
   );
 }
 

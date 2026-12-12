@@ -226,11 +226,14 @@ export async function listTransactions(query: TransactionListQuery): Promise<{
         isDeleted: true,
       },
     }),
-    prisma.transaction.groupBy({
-      by: ["type"],
-      where: baseWhere,
-      _count: { _all: true },
-    }),
+    // The totals query already covers every tab unless a type is selected.
+    query.type
+      ? prisma.transaction.groupBy({
+          by: ["type"],
+          where: baseWhere,
+          _count: { _all: true },
+        })
+      : null,
   ]);
 
   const typeCounts: TransactionTypeCounts = {
@@ -239,12 +242,12 @@ export async function listTransactions(query: TransactionListQuery): Promise<{
     income: 0,
     transfer: 0,
   };
-  for (const row of groupedCounts) {
-    const count = row._count._all;
+  for (const row of groupedCounts ?? allMatchingForTotals) {
+    const count = "_count" in row ? row._count._all : 1;
     typeCounts.all += count;
-    if (row.type === "EXPENSE") typeCounts.expense = count;
-    else if (row.type === "INCOME") typeCounts.income = count;
-    else if (row.type === "TRANSFER") typeCounts.transfer = count;
+    if (row.type === "EXPENSE") typeCounts.expense += count;
+    else if (row.type === "INCOME") typeCounts.income += count;
+    else if (row.type === "TRANSFER") typeCounts.transfer += count;
   }
 
   const hasMore = rows.length > query.limit;

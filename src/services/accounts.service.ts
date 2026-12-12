@@ -32,6 +32,29 @@ export interface AccountWithBalanceDTO {
   updatedAt: string;
 }
 
+export type AccountOptionDTO = Pick<AccountWithBalanceDTO,
+  "id" | "name" | "slug" | "type" | "isActive" | "subtitle" |
+  "openingBalancePaise" | "countsAsSpendable"
+>;
+
+// Selectors and account settings don't need transaction or settlement history.
+export async function listAccountOptions(options?: {
+  includeInactive?: boolean;
+}): Promise<AccountOptionDTO[]> {
+  const accounts = await prisma.account.findMany({
+    where: options?.includeInactive ? undefined : { isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    select: {
+      id: true, name: true, slug: true, type: true, isActive: true,
+      subtitle: true, openingBalancePaise: true, countsAsSpendable: true,
+    },
+  });
+  return accounts.map((account) => ({
+    ...account,
+    openingBalancePaise: paiseToSafeNumber(account.openingBalancePaise),
+  }));
+}
+
 const ICON_BY_SLUG = new Map<string, string>(
   VAULT_ACCOUNTS.map((a) => [a.slug, a.icon])
 );
@@ -90,20 +113,25 @@ function toAccountDTO(
 
 export async function listAccountsWithBalances(options?: {
   includeInactive?: boolean;
+  accountId?: string;
 }): Promise<{
   accounts: AccountWithBalanceDTO[];
   totalAvailableBalancePaise: number;
 }> {
   const includeInactive = options?.includeInactive ?? false;
+  const accountId = options?.accountId;
 
   const [accounts, transactions, settlements, adjustments, advances, advanceRepayments] =
     await Promise.all([
       prisma.account.findMany({
-        where: includeInactive ? undefined : { isActive: true },
+        where: { id: accountId, isActive: includeInactive ? undefined : true },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       }),
       prisma.transaction.findMany({
-        where: { isDeleted: false },
+        where: {
+          isDeleted: false,
+          ...(accountId ? { OR: [{ accountId }, { toAccountId: accountId }] } : {}),
+        },
         select: {
           id: true,
           type: true,
@@ -115,6 +143,7 @@ export async function listAccountsWithBalances(options?: {
         },
       }),
       prisma.settlement.findMany({
+        where: { accountId },
         select: {
           id: true,
           accountId: true,
@@ -124,6 +153,7 @@ export async function listAccountsWithBalances(options?: {
         },
       }),
       prisma.accountAdjustment.findMany({
+        where: { accountId },
         select: {
           id: true,
           accountId: true,
@@ -132,7 +162,7 @@ export async function listAccountsWithBalances(options?: {
         },
       }),
       prisma.advance.findMany({
-        where: { isDeleted: false },
+        where: { isDeleted: false, accountId },
         select: {
           id: true,
           accountId: true,
@@ -142,7 +172,7 @@ export async function listAccountsWithBalances(options?: {
         },
       }),
       prisma.advanceRepayment.findMany({
-        where: { isDeleted: false },
+        where: { isDeleted: false, accountId },
         select: {
           id: true,
           accountId: true,

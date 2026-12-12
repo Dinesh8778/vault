@@ -26,7 +26,6 @@ export default async function AccountDetailPage(context: {
     <AccountDetailClient
       initialData={initialData}
       currentMonth={getCurrentMonthString()}
-      ownerInitials={session.initials}
     />
   );
 }

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { MergeReviewClient } from "@/components/merge/MergeReviewClient";
 import { getServerSession } from "@/lib/auth/middleware";
 import { prisma } from "@/lib/db";
-import { listAccountsWithBalances } from "@/services/accounts.service";
+import { listAccountOptions } from "@/services/accounts.service";
 import { getCurrentMonthString } from "@/services/balance";
 import { listCategoriesHierarchy } from "@/services/categories.service";
 import { createPrismaExpensesMergeGateway } from "@/services/merge/expenses.merger";
@@ -22,7 +22,7 @@ export default async function MergeReviewPage() {
       where: { sourceType: "EXPENSES_MERGE" },
       orderBy: { createdAt: "desc" },
     }),
-    listAccountsWithBalances(),
+    listAccountOptions(),
     listCategoriesHierarchy(),
     prisma.transaction.findMany({
       where: { isDeleted: false },
@@ -78,7 +78,7 @@ export default async function MergeReviewPage() {
             }
           : null
       }
-      accounts={accRes.accounts}
+      accounts={accRes}
       categories={categories}
       recentTransactions={txs.map((t) => ({
         id: t.id,
@@ -90,7 +90,6 @@ export default async function MergeReviewPage() {
         note: t.note,
       }))}
       currentMonth={getCurrentMonthString()}
-      ownerInitials={session.initials}
     />
   );
 }

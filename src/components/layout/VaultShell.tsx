@@ -1,9 +1,13 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext, useCallback, useContext, useEffect, useLayoutEffect,
+  useRef, useState, type ReactNode,
+} from "react";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
-import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import { formatMonthLong, formatMonthShort } from "@/lib/date";
+import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
 import { DesktopSidebar } from "./DesktopSidebar";
@@ -11,132 +15,41 @@ import { DesktopTopBar } from "./DesktopTopBar";
 import { MobileBottomNav } from "./MobileBottomNav";
 import { MobileTopBar } from "./MobileTopBar";
 
-export interface VaultShellProps {
-  activeNavId?: string;
-  ownerInitials?: string;
-  month?: string;
-  monthLabel: string;
-  monthShortLabel: string;
+interface PageControls {
+  month: string;
   onMonthChange?: (nextMonth: string) => void;
-  accounts?: ReadonlyArray<AccountWithBalanceDTO>;
-  categories?: ReadonlyArray<CategoryDTO>;
-  people?: ReadonlyArray<PersonDTO>;
-  onTransactionSaved?: () => void;
-  onQuickAddOverride?: () => void;
-  children: ReactNode;
+  onQuickAdd: () => void;
 }
 
-export function VaultShell({
-  activeNavId = "overview",
-  month,
-  monthLabel,
-  monthShortLabel,
-  onMonthChange,
-  accounts: providedAccounts,
-  categories: providedCategories,
-  people: providedPeople,
-  onTransactionSaved,
-  onQuickAddOverride,
-  children,
-}: VaultShellProps) {
+const PageControlsContext = createContext<((controls: PageControls | null) => void) | null>(null);
+
+export function VaultShell({ currentMonth, children }: {
+  currentMonth: string;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const pathname = usePathname();
-
-  const resolvedActiveNavId = (() => {
-    if (pathname === "/") return "overview";
-    if (pathname.startsWith("/transactions")) return "transactions";
-    if (pathname.startsWith("/accounts")) return "accounts";
-    if (pathname.startsWith("/settlements")) return "settlements";
-    if (pathname.startsWith("/settings")) return "settings";
-    return activeNavId;
-  })();
+  const activeId = pathname.split("/")[1] || "overview";
+  const [controls, setControls] = useState<PageControls | null>(null);
+  const month = controls?.month ?? currentMonth;
   const [locking, setLocking] = useState(false);
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
-  const [quickAddPaidForOthers, setQuickAddPaidForOthers] = useState(false);
-  const [fetchedAccounts, setFetchedAccounts] = useState<AccountWithBalanceDTO[]>([]);
-  const [fetchedCategories, setFetchedCategories] = useState<CategoryDTO[]>([]);
-  const [fetchedPeople, setFetchedPeople] = useState<PersonDTO[]>([]);
-
-  const ensureQuickAddMetadata = useCallback(async () => {
-    const needsMeta =
-      (!providedAccounts && fetchedAccounts.length === 0) ||
-      (!providedCategories && fetchedCategories.length === 0) ||
-      (!providedPeople && fetchedPeople.length === 0);
-
-    if (needsMeta) {
-      try {
-        const [accRes, catRes, pplRes] = await Promise.all([
-          fetch("/api/accounts"),
-          fetch("/api/categories"),
-          fetch("/api/people"),
-        ]);
-        if (accRes.ok) {
-          const accJson = (await accRes.json()) as { accounts?: AccountWithBalanceDTO[] };
-          setFetchedAccounts(accJson.accounts ?? []);
-        }
-        if (catRes.ok) {
-          const catJson = (await catRes.json()) as { categories?: CategoryDTO[] };
-          setFetchedCategories(catJson.categories ?? []);
-        }
-        if (pplRes.ok) {
-          const pplJson = (await pplRes.json()) as { people?: PersonDTO[] };
-          setFetchedPeople(pplJson.people ?? []);
-        }
-      } catch {
-        // Sheet opens with available data
-      }
-    }
-  }, [
-    providedAccounts,
-    providedCategories,
-    providedPeople,
-    fetchedAccounts.length,
-    fetchedCategories.length,
-    fetchedPeople.length,
-  ]);
-
-  useEffect(() => {
-    function onQuickAddEvent(event: Event) {
-      const custom = event as CustomEvent<{ paidForOthers?: boolean }>;
-      setQuickAddPaidForOthers(Boolean(custom.detail?.paidForOthers));
-      void ensureQuickAddMetadata().then(() => {
-        setQuickAddOpen(true);
-      });
-    }
-    window.addEventListener("vault:quick-add", onQuickAddEvent);
-    return () => window.removeEventListener("vault:quick-add", onQuickAddEvent);
-  }, [ensureQuickAddMetadata]);
 
   async function handleLockVault() {
     if (locking) return;
     setLocking(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login");
+      router.replace("/login");
+      // Invalidate any private router state after clearing the session cookie.
       router.refresh();
     } finally {
       setLocking(false);
     }
   }
 
-  async function handleOpenQuickAdd() {
-    if (onQuickAddOverride) {
-      onQuickAddOverride();
-      return;
-    }
-
-    setQuickAddPaidForOthers(false);
-    await ensureQuickAddMetadata();
-    setQuickAddOpen(true);
-  }
-
-  const effectiveAccounts = providedAccounts ?? fetchedAccounts;
-  const effectiveCategories = providedCategories ?? fetchedCategories;
-  const effectivePeople = providedPeople ?? fetchedPeople;
-
   return (
     <div className="min-h-[100dvh] md:h-[100dvh] md:overflow-hidden flex bg-background text-on-background">
-      <DesktopSidebar activeId={resolvedActiveNavId} />
+      <DesktopSidebar activeId={activeId} />
 
       <div
         data-main-scroll="true"
@@ -144,51 +57,122 @@ export function VaultShell({
       >
         <DesktopTopBar
           month={month}
-          monthLabel={monthLabel}
-          onMonthChange={onMonthChange}
-          onQuickAdd={() => void handleOpenQuickAdd()}
+          monthLabel={formatMonthLong(month)}
+          onMonthChange={controls?.onMonthChange}
+          onQuickAdd={controls?.onQuickAdd}
           onLockVault={handleLockVault}
           locking={locking}
         />
 
         <MobileTopBar
           month={month}
-          monthShortLabel={monthShortLabel}
-          onMonthChange={onMonthChange}
+          monthShortLabel={formatMonthShort(month)}
+          onMonthChange={controls?.onMonthChange}
           onLockVault={handleLockVault}
           locking={locking}
         />
 
         <main className="flex-1 px-lg py-lg md:p-xl max-w-[1360px] w-full mx-auto flex flex-col gap-xl md:gap-2xl">
-          {children}
+          <PageControlsContext.Provider value={setControls}>
+            {children}
+          </PageControlsContext.Provider>
         </main>
       </div>
 
       <MobileBottomNav
-        activeId={resolvedActiveNavId}
-        onQuickAdd={() => void handleOpenQuickAdd()}
+        activeId={activeId}
+        onQuickAdd={controls?.onQuickAdd}
       />
-
-      {!onQuickAddOverride ? (
-        <TransactionFormSheet
-          open={quickAddOpen}
-          onClose={() => {
-            setQuickAddOpen(false);
-            setQuickAddPaidForOthers(false);
-          }}
-          accounts={effectiveAccounts}
-          categories={effectiveCategories}
-          people={effectivePeople}
-          defaultPaidForOthers={quickAddPaidForOthers}
-          onSaved={() => {
-            if (onTransactionSaved) {
-              onTransactionSaved();
-            } else {
-              router.refresh();
-            }
-          }}
-        />
-      ) : null}
     </div>
+  );
+}
+
+interface VaultPageProps extends Omit<PageControls, "onQuickAdd"> {
+  accounts?: AccountOptionDTO[];
+  categories?: CategoryDTO[];
+  people?: PersonDTO[];
+  onPeopleChange?: (people: PersonDTO[]) => void;
+  onTransactionSaved?: () => void;
+  onQuickAddOverride?: () => void;
+  children: ReactNode;
+}
+
+async function loadOptions<T>(path: string, key: string): Promise<T[]> {
+  const response = await fetch(path, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error("Could not load Quick Add options");
+  const data = await response.json();
+  return data[key];
+}
+
+// Only the current page owns its filters, draft and mutation callbacks.
+// The layout keeps the same navigation and top bars during streaming.
+export function VaultPage({
+  month, onMonthChange, accounts, categories, people, onPeopleChange,
+  onTransactionSaved, onQuickAddOverride, children,
+}: VaultPageProps) {
+  const register = useContext(PageControlsContext);
+  const [sheet, setSheet] = useState<{
+    accounts: AccountOptionDTO[];
+    categories: CategoryDTO[];
+    people: PersonDTO[];
+    paidForOthers: boolean;
+  } | null>(null);
+  const [error, setError] = useState(false);
+  const loading = useRef(false);
+
+  const openQuickAdd = useCallback(async (paidForOthers = false) => {
+    if (onQuickAddOverride) return onQuickAddOverride();
+    if (loading.current) return;
+    loading.current = true;
+    setError(false);
+    try {
+      const [accountList, categoryList, peopleList] = await Promise.all([
+        accounts ?? loadOptions<AccountOptionDTO>("/api/accounts?view=options", "accounts"),
+        categories ?? loadOptions<CategoryDTO>("/api/categories", "categories"),
+        people ?? loadOptions<PersonDTO>("/api/people", "people"),
+      ]);
+      setSheet({
+        accounts: accountList,
+        categories: categoryList.filter((c) => c.isActive),
+        people: peopleList.filter((p) => p.isActive),
+        paidForOthers,
+      });
+    } catch {
+      setError(true);
+    } finally {
+      loading.current = false;
+    }
+  }, [accounts, categories, people, onQuickAddOverride]);
+
+  useLayoutEffect(() => {
+    register?.({ month, onMonthChange, onQuickAdd: () => void openQuickAdd() });
+    return () => register?.(null);
+  }, [register, month, onMonthChange, openQuickAdd]);
+
+  useEffect(() => {
+    function onQuickAddEvent(event: Event) {
+      void openQuickAdd(Boolean((event as CustomEvent).detail?.paidForOthers));
+    }
+    window.addEventListener("vault:quick-add", onQuickAddEvent);
+    return () => window.removeEventListener("vault:quick-add", onQuickAddEvent);
+  }, [openQuickAdd]);
+
+  return (
+    <>
+      {error && <p role="alert">Could not load Quick Add. Please try again.</p>}
+      {children}
+      {sheet && (
+        <TransactionFormSheet
+          open
+          onClose={() => setSheet(null)}
+          accounts={sheet.accounts}
+          categories={sheet.categories}
+          people={sheet.people}
+          onPeopleChange={onPeopleChange}
+          defaultPaidForOthers={sheet.paidForOthers}
+          onSaved={() => onTransactionSaved?.()}
+        />
+      )}
+    </>
   );
 }

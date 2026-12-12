@@ -10,7 +10,7 @@ import {
   paiseToDecimalString,
   parseRupeesToPaise,
 } from "@/lib/money";
-import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { PersonDTO } from "@/services/people.service";
 import {
   filterEligibleSettlementPeople,
@@ -41,7 +41,7 @@ export interface SettlementFormSheetProps {
   open: boolean;
   onClose: () => void;
   people: ReadonlyArray<PersonDTO>;
-  accounts: ReadonlyArray<AccountWithBalanceDTO>;
+  accounts: ReadonlyArray<AccountOptionDTO>;
   pendingByPerson?: Record<string, PersonPendingBalance>;
   advancePendingByPerson?: Record<string, number>;
   defaultPersonId?: string;
@@ -441,23 +441,6 @@ function SettlementFormContent({
 
       const created = json.person;
       setAddedPeople((prev) => [...prev.filter((p) => p.id !== created.id), created]);
-
-      try {
-        const listRes = await fetch("/api/people");
-        if (listRes.ok) {
-          const listJson = (await listRes.json()) as { people?: PersonDTO[] };
-          if (listJson.people) {
-            const refreshedCreated =
-              listJson.people.find((p) => p.id === created.id) ?? created;
-            setAddedPeople((prev) => [
-              ...prev.filter((p) => p.id !== refreshedCreated.id),
-              refreshedCreated,
-            ]);
-          }
-        }
-      } catch {
-        // Keep created person in local list if refresh fails
-      }
 
       if (mode === "ADVANCE_GIVEN") {
         // Select newly created person automatically for Money given!

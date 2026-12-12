@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { VaultShell } from "@/components/layout/VaultShell";
+import { VaultPage } from "@/components/layout/VaultShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
-import { formatDateFull, formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatDateFull } from "@/lib/date";
 import { formatInrFromPaise } from "@/lib/money";
-import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { AdvancesSummaryDTO } from "@/services/advances.service";
 import type { PersonDTO } from "@/services/people.service";
 import type {
@@ -27,9 +27,8 @@ export interface SettlementsClientProps {
   initialSummary: SettlementsSummaryDTO;
   initialAdvancesSummary: AdvancesSummaryDTO;
   initialPeople: PersonDTO[];
-  initialAccounts: AccountWithBalanceDTO[];
+  initialAccounts: AccountOptionDTO[];
   currentMonth: string;
-  ownerInitials: string;
 }
 
 export function SettlementsClient({
@@ -38,14 +37,13 @@ export function SettlementsClient({
   initialPeople,
   initialAccounts,
   currentMonth,
-  ownerInitials,
 }: SettlementsClientProps) {
   const [summary, setSummary] = useState<SettlementsSummaryDTO>(initialSummary);
   const [advancesSummary, setAdvancesSummary] = useState<AdvancesSummaryDTO>(
     initialAdvancesSummary
   );
   const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
-  const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
+  const accounts = initialAccounts;
   const [filterTab, setFilterTab] = useState<"PENDING" | "SETTLED">("PENDING");
 
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -61,25 +59,15 @@ export function SettlementsClient({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   async function refreshData() {
-    const [sumRes, advRes, pplRes, accRes] = await Promise.all([
+    const [sumRes, advRes] = await Promise.all([
       fetch("/api/settlements"),
       fetch("/api/advances"),
-      fetch("/api/people"),
-      fetch("/api/accounts"),
     ]);
     if (sumRes.ok) {
       setSummary((await sumRes.json()) as SettlementsSummaryDTO);
     }
     if (advRes.ok) {
       setAdvancesSummary((await advRes.json()) as AdvancesSummaryDTO);
-    }
-    if (pplRes.ok) {
-      const json = (await pplRes.json()) as { people?: PersonDTO[] };
-      if (json.people) setPeople(json.people);
-    }
-    if (accRes.ok) {
-      const json = (await accRes.json()) as { accounts?: AccountWithBalanceDTO[] };
-      if (json.accounts) setAccounts(json.accounts);
     }
   }
 
@@ -244,12 +232,11 @@ export function SettlementsClient({
     unifiedOwed.totalPendingOwedPaise - summary.totalYouOwePaise;
 
   return (
-    <VaultShell
-      activeNavId="settlements"
-      ownerInitials={ownerInitials}
+    <VaultPage
       month={currentMonth}
-      monthLabel={formatMonthLong(currentMonth)}
-      monthShortLabel={formatMonthShort(currentMonth)}
+      accounts={accounts}
+      people={people}
+      onPeopleChange={setPeople}
       onTransactionSaved={() => void refreshData()}
     >
       {/* Header */}
@@ -425,6 +412,7 @@ export function SettlementsClient({
                       <div className="flex flex-wrap items-center gap-sm min-w-0">
                         <Link
                           href={`/settlements/${entry.personId}`}
+                          prefetch={false}
                           className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-strong-accent"
                         >
                           {entry.name}
@@ -561,6 +549,7 @@ export function SettlementsClient({
 
                       <Link
                         href={`/settlements/${entry.personId}`}
+                        prefetch={false}
                         className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] font-label text-label-md text-strong-accent hover:underline px-sm"
                       >
                         View
@@ -609,6 +598,7 @@ export function SettlementsClient({
                     <div className="flex flex-col gap-xs">
                       <Link
                         href={`/settlements/${item.personId}`}
+                        prefetch={false}
                         className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-strong-accent"
                       >
                         {item.name}
@@ -631,6 +621,7 @@ export function SettlementsClient({
                     <div className="flex items-center gap-sm">
                       <Link
                         href={`/settlements/${item.personId}`}
+                        prefetch={false}
                         className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-sm font-label text-label-md text-text-secondary hover:text-on-surface"
                       >
                         View
@@ -720,6 +711,7 @@ export function SettlementsClient({
                   <div className="flex items-center gap-sm">
                     <Link
                       href={`/settlements/${s.personId}`}
+                      prefetch={false}
                       className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent"
                     >
                       {s.personName}
@@ -773,7 +765,7 @@ export function SettlementsClient({
         onPersonCreated={handlePersonCreated}
         onSaved={handleSettlementSaved}
       />
-    </VaultShell>
+    </VaultPage>
   );
 }
 

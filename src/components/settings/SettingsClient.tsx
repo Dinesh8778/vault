@@ -2,15 +2,14 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { VaultShell } from "@/components/layout/VaultShell";
+import { VaultPage } from "@/components/layout/VaultShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { InputField } from "@/components/ui/InputField";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
-import { formatMonthLong, formatMonthShort } from "@/lib/date";
 import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
-import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
 import {
@@ -19,14 +18,13 @@ import {
 } from "./SettingsExcelSection";
 
 export interface SettingsClientProps {
-  initialAccounts: AccountWithBalanceDTO[];
+  initialAccounts: AccountOptionDTO[];
   initialCategories: CategoryDTO[];
   initialPeople: PersonDTO[];
   initialExcelImportHistory?: ExcelImportHistoryItem[];
   pendingMergeReviewCount: number;
   initialMonthlyReservePaise?: number;
   currentMonth: string;
-  ownerInitials: string;
 }
 
 export function SettingsClient({
@@ -37,9 +35,8 @@ export function SettingsClient({
   pendingMergeReviewCount,
   initialMonthlyReservePaise = 0,
   currentMonth,
-  ownerInitials,
 }: SettingsClientProps) {
-  const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
+  const [accounts, setAccounts] = useState<AccountOptionDTO[]>(initialAccounts);
   const [categories, setCategories] = useState<CategoryDTO[]>(initialCategories);
   const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
   const [kindFilter, setKindFilter] = useState<"EXPENSE" | "INCOME">("EXPENSE");
@@ -56,7 +53,7 @@ export function SettingsClient({
 
   // Account Drawer state
   const [accModalOpen, setAccModalOpen] = useState(false);
-  const [editingAcc, setEditingAcc] = useState<AccountWithBalanceDTO | null>(null);
+  const [editingAcc, setEditingAcc] = useState<AccountOptionDTO | null>(null);
   const [accName, setAccName] = useState("");
   const [accType, setAccType] = useState<"BANK" | "CASH" | "WALLET" | "TELECOM">("BANK");
   const [accSubtitle, setAccSubtitle] = useState("");
@@ -82,20 +79,24 @@ export function SettingsClient({
   const [personError, setPersonError] = useState<string | null>(null);
   const [personSaving, setPersonSaving] = useState(false);
 
-  async function refreshAll() {
-    const [accRes, catRes, pplRes] = await Promise.all([
-      fetch("/api/accounts?includeInactive=true"),
-      fetch("/api/categories?includeInactive=true"),
-      fetch("/api/people?includeInactive=true"),
-    ]);
+  async function refreshAccounts() {
+    const accRes = await fetch("/api/accounts?includeInactive=true&view=options");
     if (accRes.ok) {
-      const json = (await accRes.json()) as { accounts: AccountWithBalanceDTO[] };
+      const json = (await accRes.json()) as { accounts: AccountOptionDTO[] };
       setAccounts(json.accounts);
     }
+  }
+
+  async function refreshCategories() {
+    const catRes = await fetch("/api/categories?includeInactive=true");
     if (catRes.ok) {
       const json = (await catRes.json()) as { categories: CategoryDTO[] };
       setCategories(json.categories);
     }
+  }
+
+  async function refreshPeople() {
+    const pplRes = await fetch("/api/people?includeInactive=true");
     if (pplRes.ok) {
       const json = (await pplRes.json()) as { people: PersonDTO[] };
       setPeople(json.people);
@@ -165,7 +166,7 @@ export function SettingsClient({
         return;
       }
 
-      await refreshAll();
+      await refreshCategories();
       setCatModalOpen(false);
     } catch {
       setCatError("Network error while saving category.");
@@ -181,7 +182,7 @@ export function SettingsClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isActive: !cat.isActive }),
     });
-    await refreshAll();
+    await refreshCategories();
   }
 
   async function handleDeleteCategory(cat: CategoryDTO) {
@@ -197,13 +198,13 @@ export function SettingsClient({
         );
         return;
       }
-      await refreshAll();
+      await refreshCategories();
     } catch {
       setCatActionError("Network error while deleting category.");
     }
   }
 
-  function openEditAccount(acc: AccountWithBalanceDTO) {
+  function openEditAccount(acc: AccountOptionDTO) {
     setEditingAcc(acc);
     setAccName(acc.name);
     setAccType(acc.type);
@@ -254,7 +255,7 @@ export function SettingsClient({
         return;
       }
 
-      await refreshAll();
+      await refreshAccounts();
       setAccModalOpen(false);
     } catch {
       setAccError("Network error while saving account.");
@@ -263,13 +264,13 @@ export function SettingsClient({
     }
   }
 
-  async function toggleAccountActive(acc: AccountWithBalanceDTO) {
+  async function toggleAccountActive(acc: AccountOptionDTO) {
     await fetch(`/api/accounts/${acc.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isActive: !acc.isActive }),
     });
-    await refreshAll();
+    await refreshAccounts();
   }
 
   async function handleSaveReserve(event: FormEvent) {
@@ -349,7 +350,7 @@ export function SettingsClient({
         return;
       }
 
-      await refreshAll();
+      await refreshPeople();
       setPersonModalOpen(false);
     } catch {
       setPersonError("Network error while saving person.");
@@ -364,7 +365,7 @@ export function SettingsClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isActive: !p.isActive }),
     });
-    await refreshAll();
+    await refreshPeople();
   }
 
   const filteredCategories = categories.filter(
@@ -372,13 +373,12 @@ export function SettingsClient({
   );
 
   return (
-    <VaultShell
-      activeNavId="settings"
-      ownerInitials={ownerInitials}
+    <VaultPage
       month={currentMonth}
-      monthLabel={formatMonthLong(currentMonth)}
-      monthShortLabel={formatMonthShort(currentMonth)}
-      onTransactionSaved={() => void refreshAll()}
+      accounts={accounts}
+      categories={categories}
+      people={people}
+      onPeopleChange={(active) => setPeople([...active, ...people.filter((p) => !p.isActive)])}
     >
       <div className="flex flex-col gap-xs">
         <h1 className="font-headline text-headline-lg text-on-background">
@@ -500,6 +500,7 @@ export function SettingsClient({
                       <div className="flex items-center gap-xs">
                         <Link
                           href={`/settlements/${p.id}`}
+                          prefetch={false}
                           className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md text-on-surface hover:text-strong-accent truncate"
                         >
                           {p.name}
@@ -561,6 +562,7 @@ export function SettingsClient({
             <div>
               <Link
                 href="/settings/merge-review"
+                prefetch={false}
                 className="inline-flex items-center gap-xs font-body text-body-sm text-strong-accent hover:underline min-h-[44px]"
               >
                 <span>Open merge review queue</span>
@@ -771,7 +773,7 @@ export function SettingsClient({
       <SettingsExcelSection
         currentMonth={currentMonth}
         initialHistory={initialExcelImportHistory}
-        onImported={() => void refreshAll()}
+        onImported={() => void Promise.all([refreshAccounts(), refreshCategories(), refreshPeople()])}
       />
 
       {/* Category / Subcategory Modal */}
@@ -950,6 +952,6 @@ export function SettingsClient({
           </Button>
         </form>
       </ResponsiveOverlay>
-    </VaultShell>
+    </VaultPage>
   );
 }

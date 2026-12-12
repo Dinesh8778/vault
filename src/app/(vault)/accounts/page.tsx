@@ -39,7 +39,6 @@ export default async function AccountsPage() {
       initialTotalPaise={accountsData.totalAvailableBalancePaise}
       initialAdjustments={initialAdjustments}
       currentMonth={getCurrentMonthString()}
-      ownerInitials={session.initials}
     />
   );
 }

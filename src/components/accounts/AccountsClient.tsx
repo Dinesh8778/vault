@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { VaultShell } from "@/components/layout/VaultShell";
+import { VaultPage } from "@/components/layout/VaultShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { InputField } from "@/components/ui/InputField";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
-import { formatDateFull, formatMonthLong, formatMonthShort } from "@/lib/date";
+import { formatDateFull } from "@/lib/date";
 import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { AccountAdjustmentDTO } from "@/services/adjustments.service";
@@ -18,7 +18,6 @@ export interface AccountsClientProps {
   initialTotalPaise: number;
   initialAdjustments?: AccountAdjustmentDTO[];
   currentMonth: string;
-  ownerInitials: string;
 }
 
 export function AccountsClient({
@@ -26,7 +25,6 @@ export function AccountsClient({
   initialTotalPaise,
   initialAdjustments = [],
   currentMonth,
-  ownerInitials,
 }: AccountsClientProps) {
   const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
   const [totalBalancePaise, setTotalBalancePaise] = useState(initialTotalPaise);
@@ -215,12 +213,9 @@ export function AccountsClient({
   const activeCount = accounts.filter((a) => a.isActive).length;
 
   return (
-    <VaultShell
-      activeNavId="accounts"
-      ownerInitials={ownerInitials}
+    <VaultPage
       month={currentMonth}
-      monthLabel={formatMonthLong(currentMonth)}
-      monthShortLabel={formatMonthShort(currentMonth)}
+      accounts={accounts}
       onTransactionSaved={() => void refreshAccounts()}
     >
       <div className="flex flex-wrap items-end justify-between gap-md">
@@ -281,6 +276,7 @@ export function AccountsClient({
                     <div className="flex items-center gap-sm">
                       <Link
                         href={`/accounts/${account.id}`}
+                        prefetch={false}
                         className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-strong-accent"
                       >
                         {account.name}
@@ -396,6 +392,7 @@ export function AccountsClient({
                     <Badge variant="warning">Adjustment</Badge>
                     <Link
                       href={`/accounts/${adj.accountId}`}
+                      prefetch={false}
                       className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md text-on-surface hover:text-strong-accent"
                     >
                       {adj.accountName}
@@ -572,6 +569,6 @@ export function AccountsClient({
           </form>
         ) : null}
       </ResponsiveOverlay>
-    </VaultShell>
+    </VaultPage>
   );
 }

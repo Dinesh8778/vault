@@ -48,8 +48,7 @@ export function LoginForm({ ownerName, ownerInitials }: LoginFormProps) {
       }
 
       setStatusMessage(`Unlocked — opening ${ownerName}’s workspace…`);
-      router.push("/");
-      router.refresh();
+      router.replace("/");
     } catch {
       setError("Network error while unlocking VAULT.");
     } finally {
