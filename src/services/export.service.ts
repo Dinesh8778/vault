@@ -1,4 +1,5 @@
 import { formatInrFromPaise } from "@/lib/money";
+import { formatIstDateIso } from "./balance";
 import type { TransactionDTO } from "./transactions.service";
 
 export const TRANSACTION_CSV_HEADERS = [
@@ -84,7 +85,7 @@ export function formatTransactionsCsv(
     const readableInr = formatInrFromPaise(amountPaise);
 
     const row = [
-      tx.occurredAt.slice(0, 10),
+      formatIstDateIso(new Date(tx.occurredAt)),
       tx.type,
       formatCsvAccount(tx),
       tx.categoryName ?? "",

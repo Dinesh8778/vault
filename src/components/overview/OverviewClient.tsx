@@ -272,16 +272,20 @@ export function OverviewClient({
                 <div className="flex flex-wrap items-baseline gap-md">
                   <span
                     className={`font-mono text-headline-md md:text-headline-lg tabular-nums ${
-                      safeToSpend.dailySafeToSpendPaise >= 0
-                        ? "text-primary"
-                        : "text-negative"
+                      safeToSpend.isShortfall ? "text-negative" : "text-primary"
                     }`}
                   >
                     {maskOrFormat(safeToSpend.dailySafeToSpendPaise)} / day
                   </span>
-                  <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
-                    Safe balance: {maskOrFormat(safeToSpend.totalSafeBalancePaise)}
-                  </span>
+                  {safeToSpend.isShortfall ? (
+                    <Badge variant="error">
+                      Shortfall: {maskOrFormat(safeToSpend.shortfallPaise)}
+                    </Badge>
+                  ) : (
+                    <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
+                      Safe balance: {maskOrFormat(safeToSpend.totalSafeBalancePaise)}
+                    </span>
+                  )}
                 </div>
               </div>
 

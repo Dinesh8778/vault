@@ -105,3 +105,30 @@ export async function updatePerson(
   });
   return toPersonDTO(updated);
 }
+
+export async function deletePerson(id: string): Promise<{ deleted: true; id: string }> {
+  const existing = await prisma.person.findUnique({
+    where: { id },
+    select: { id: true, name: true },
+  });
+  if (!existing) {
+    throw new ServiceError(404, "PERSON_NOT_FOUND", "Person not found.");
+  }
+
+  const [shareCount, paidTxCount, settlementCount] = await Promise.all([
+    prisma.transactionShare.count({ where: { personId: id } }),
+    prisma.transaction.count({ where: { paidByPersonId: id } }),
+    prisma.settlement.count({ where: { personId: id } }),
+  ]);
+
+  if (shareCount > 0 || paidTxCount > 0 || settlementCount > 0) {
+    throw new ServiceError(
+      409,
+      "PERSON_HAS_HISTORY",
+      `Person "${existing.name}" has shared expense or settlement history and can only be deactivated, never deleted.`
+    );
+  }
+
+  await prisma.person.delete({ where: { id } });
+  return { deleted: true, id };
+}

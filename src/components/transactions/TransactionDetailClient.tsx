@@ -317,7 +317,7 @@ export function TransactionDetailClient({
                         openSettleForShare(share.personId, share.remainingPaise)
                       }
                     >
-                      <span>Mark as settled</span>
+                      <span>{paidByOther ? "Mark as paid" : "Mark as settled"}</span>
                     </Button>
                   ) : (
                     <Badge variant="success">Settled</Badge>

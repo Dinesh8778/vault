@@ -201,7 +201,8 @@ export function computeLedgerTotals(
 }
 
 /**
- * Computes daily personal spending points (my share for shared expenses; transfers excluded).
+ * Computes daily personal spending points in IST (UTC+05:30).
+ * Only the owner's share counts for shared expenses; transfers are excluded.
  */
 export function computeDailySpendSeries(
   transactions: ReadonlyArray<BalanceTransactionRecord>,
@@ -213,10 +214,9 @@ export function computeDailySpendSeries(
 
   for (const tx of transactions) {
     if (tx.isDeleted || tx.type !== "EXPENSE") continue;
-    const txYear = tx.occurredAt.getUTCFullYear();
-    const txMonth = tx.occurredAt.getUTCMonth() + 1;
-    if (txYear !== year || txMonth !== monthOneBased) continue;
-    const dayIdx = tx.occurredAt.getUTCDate() - 1;
+    const ist = getIstDateParts(tx.occurredAt);
+    if (ist.year !== year || ist.month !== monthOneBased) continue;
+    const dayIdx = ist.day - 1;
     if (dayIdx >= 0 && dayIdx < daysInMonth) {
       buckets[dayIdx] += resolvePersonalExpensePaise(tx);
     }
@@ -300,7 +300,30 @@ export function validateTransactionCategoryAssignment(params: {
   }
 }
 
-export function getMonthDateRangeUtc(monthStr: string): {
+export const IST_OFFSET_MS = 330 * 60 * 1000;
+
+export function getIstDateParts(date: Date = new Date()): {
+  year: number;
+  month: number;
+  day: number;
+} {
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  return {
+    year: ist.getUTCFullYear(),
+    month: ist.getUTCMonth() + 1,
+    day: ist.getUTCDate(),
+  };
+}
+
+export function formatIstDateIso(date: Date): string {
+  const { year, month, day } = getIstDateParts(date);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
+ * Returns `[start, end)` UTC instants corresponding to the calendar month boundaries in IST (`Asia/Kolkata`, UTC+05:30).
+ */
+export function getMonthDateRangeIst(monthStr: string): {
   year: number;
   month: number;
   start: Date;
@@ -310,8 +333,8 @@ export function getMonthDateRangeUtc(monthStr: string): {
   const [yearPart, monthPart] = monthStr.split("-");
   const year = Number(yearPart);
   const month = Number(monthPart); // 1-12
-  const start = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
-  const end = new Date(Date.UTC(year, month, 1, 0, 0, 0, 0));
+  const start = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0) - IST_OFFSET_MS);
+  const end = new Date(Date.UTC(year, month, 1, 0, 0, 0, 0) - IST_OFFSET_MS);
 
   const prevYear = month === 1 ? year - 1 : year;
   const prevMonth = month === 1 ? 12 : month - 1;
@@ -320,8 +343,9 @@ export function getMonthDateRangeUtc(monthStr: string): {
   return { year, month, start, end, prevMonthStr };
 }
 
+export const getMonthDateRangeUtc = getMonthDateRangeIst;
+
 export function getCurrentMonthString(now: Date = new Date()): string {
-  const year = now.getUTCFullYear();
-  const month = String(now.getUTCMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
+  const { year, month } = getIstDateParts(now);
+  return `${year}-${String(month).padStart(2, "0")}`;
 }

@@ -91,11 +91,20 @@ export function buildValidatedSharedShares(params: {
   if (paidByPersonId !== null) {
     let resolvedMyShare: bigint;
     if (splitMode === "EQUAL") {
-      // Equal split among Me + paidByPerson (+ any extra participantIds excluding paidByPerson)
-      const otherUnique = Array.from(
-        new Set(participantIds.filter((id) => id !== paidByPersonId))
-      );
-      const totalPeople = 2 + otherUnique.length;
+      // Reject duplicate participant entries or payer repeated inside participantIds
+      const seenParticipants = new Set<string>();
+      for (const pid of participantIds) {
+        if (pid === paidByPersonId || seenParticipants.has(pid)) {
+          throw new ServiceError(
+            400,
+            "DUPLICATE_PARTICIPANT",
+            "Each person can appear only once in a transaction split."
+          );
+        }
+        seenParticipants.add(pid);
+      }
+      // Equal split among Me + paidByPerson (+ any extra unique participantIds)
+      const totalPeople = 2 + seenParticipants.size;
       const parts = splitAmountEquallyInPaise(totalAmountPaise, totalPeople);
       resolvedMyShare = parts[0];
     } else {
@@ -127,6 +136,13 @@ export function buildValidatedSharedShares(params: {
   // Case 2: User paid -> my share is my expense, other shares are money owed to me.
   if (splitMode === "EQUAL") {
     const uniquePeople = Array.from(new Set(participantIds));
+    if (uniquePeople.length !== participantIds.length) {
+      throw new ServiceError(
+        400,
+        "DUPLICATE_PARTICIPANT",
+        "Each person can appear only once in a transaction split."
+      );
+    }
     if (uniquePeople.length === 0) {
       throw new ServiceError(
         400,
@@ -262,7 +278,7 @@ export function planFifoSettlementAllocations(
 
   if (settlementAmountPaise > totalPendingBeforePaise) {
     throw new ServiceError(
-      400,
+      422,
       "OVERPAYMENT_NOT_ALLOWED",
       `Settlement amount (${formatInrFromPaise(
         settlementAmountPaise

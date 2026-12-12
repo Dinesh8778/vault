@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { paiseToSafeNumber } from "@/lib/money";
 import type { UpdateVaultSettingsInput } from "@/lib/validation/settings";
+import { getIstDateParts } from "./balance";
 
 export interface SafeToSpendDTO {
   month: string;
@@ -8,16 +9,18 @@ export interface SafeToSpendDTO {
   monthlyReservePaise: number;
   knownObligationsPaise: number;
   totalSafeBalancePaise: number;
+  isShortfall: boolean;
+  shortfallPaise: number;
   remainingDaysInMonth: number;
   dailySafeToSpendPaise: number;
   spendableAccountCount: number;
 }
 
 /**
- * Returns remaining calendar days (inclusive of today) for `monthStr` (`YYYY-MM`).
- * - Current month: `(daysInMonth - currentDay + 1)` clamped to `>= 1`.
+ * Returns remaining calendar days in IST (inclusive of today) for `monthStr` (`YYYY-MM`).
+ * - Current IST month: `(daysInMonth - currentDay + 1)` clamped to `>= 1`.
  * - Future month: full `daysInMonth`.
- * - Past month: `1` (avoids division by zero while keeping safe balance visible).
+ * - Past month: `1` (avoids division by zero).
  */
 export function getRemainingDaysInMonth(
   monthStr: string,
@@ -28,25 +31,23 @@ export function getRemainingDaysInMonth(
   const month = Number(monthPart); // 1-12
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
 
-  const curYear = now.getUTCFullYear();
-  const curMonth = now.getUTCMonth() + 1;
+  const istNow = getIstDateParts(now);
 
-  if (year > curYear || (year === curYear && month > curMonth)) {
+  if (year > istNow.year || (year === istNow.year && month > istNow.month)) {
     return daysInMonth;
   }
-  if (year < curYear || (year === curYear && month < curMonth)) {
+  if (year < istNow.year || (year === istNow.year && month < istNow.month)) {
     return 1;
   }
 
-  const today = now.getUTCDate();
-  return Math.max(1, daysInMonth - today + 1);
+  return Math.max(1, daysInMonth - istNow.day + 1);
 }
 
 /**
  * Pure integer-paise Safe-to-Spend calculation:
  * - Known obligations = total amount I currently owe other people (excludes money owed to me)
  * - Total safe balance = spendable account balances - monthly reserve - known obligations
- * - Daily safe-to-spend = total safe balance / remaining days in the month
+ * - Negative total safe balance is treated as a shortfall with daily safe-to-spend clamped to ₹0.00 (`0n`).
  */
 export function computeSafeToSpendPaise(params: {
   month: string;
@@ -63,6 +64,8 @@ export function computeSafeToSpendPaise(params: {
   monthlyReservePaise: bigint;
   knownObligationsPaise: bigint;
   totalSafeBalancePaise: bigint;
+  isShortfall: boolean;
+  shortfallPaise: bigint;
   remainingDaysInMonth: number;
   dailySafeToSpendPaise: bigint;
   spendableAccountCount: number;
@@ -81,15 +84,21 @@ export function computeSafeToSpendPaise(params: {
     params.monthlyReservePaise -
     params.knownObligationsPaise;
 
+  const isShortfall = totalSafeBalancePaise < 0n;
+  const shortfallPaise = isShortfall ? -totalSafeBalancePaise : 0n;
   const remainingDaysInMonth = getRemainingDaysInMonth(params.month, params.now);
   const dailySafeToSpendPaise =
-    totalSafeBalancePaise / BigInt(remainingDaysInMonth);
+    totalSafeBalancePaise > 0n
+      ? totalSafeBalancePaise / BigInt(remainingDaysInMonth)
+      : 0n;
 
   return {
     spendableBalancePaise,
     monthlyReservePaise: params.monthlyReservePaise,
     knownObligationsPaise: params.knownObligationsPaise,
     totalSafeBalancePaise,
+    isShortfall,
+    shortfallPaise,
     remainingDaysInMonth,
     dailySafeToSpendPaise,
     spendableAccountCount,
@@ -125,6 +134,8 @@ export function buildSafeToSpendDTO(params: {
     monthlyReservePaise: paiseToSafeNumber(result.monthlyReservePaise),
     knownObligationsPaise: paiseToSafeNumber(result.knownObligationsPaise),
     totalSafeBalancePaise: paiseToSafeNumber(result.totalSafeBalancePaise),
+    isShortfall: result.isShortfall,
+    shortfallPaise: paiseToSafeNumber(result.shortfallPaise),
     remainingDaysInMonth: result.remainingDaysInMonth,
     dailySafeToSpendPaise: paiseToSafeNumber(result.dailySafeToSpendPaise),
     spendableAccountCount: result.spendableAccountCount,

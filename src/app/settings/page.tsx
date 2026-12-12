@@ -6,6 +6,8 @@ import { listAccountsWithBalances } from "@/services/accounts.service";
 import { getCurrentMonthString } from "@/services/balance";
 import { listCategoriesHierarchy } from "@/services/categories.service";
 import { listPeople } from "@/services/people.service";
+import { getVaultSettings } from "@/services/safe-to-spend.service";
+import { paiseToSafeNumber } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -19,21 +21,24 @@ export default async function SettingsPage() {
   let categories: Awaited<ReturnType<typeof listCategoriesHierarchy>> = [];
   let people: Awaited<ReturnType<typeof listPeople>> = [];
   let pendingMergeReviewCount = 0;
+  let monthlyReservePaise = 0;
 
   if (process.env.DATABASE_URL) {
     try {
-      const [accRes, catRes, pplRes, reviewCount] = await Promise.all([
+      const [accRes, catRes, pplRes, reviewCount, vaultSettings] = await Promise.all([
         listAccountsWithBalances({ includeInactive: true }),
         listCategoriesHierarchy({ includeInactive: true }),
         listPeople({ includeInactive: true }),
         prisma.importReviewItem.count({
           where: { reviewType: "EXPENSES_MERGE", status: "PENDING" },
         }),
+        getVaultSettings(),
       ]);
       accounts = accRes.accounts;
       categories = catRes;
       people = pplRes;
       pendingMergeReviewCount = reviewCount;
+      monthlyReservePaise = paiseToSafeNumber(vaultSettings.monthlyReservePaise);
     } catch (error) {
       console.error("Failed to load Settings page:", error);
     }
@@ -45,6 +50,7 @@ export default async function SettingsPage() {
       initialCategories={categories}
       initialPeople={people}
       pendingMergeReviewCount={pendingMergeReviewCount}
+      initialMonthlyReservePaise={monthlyReservePaise}
       currentMonth={getCurrentMonthString()}
       ownerInitials={session.initials}
     />

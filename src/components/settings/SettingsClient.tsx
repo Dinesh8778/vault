@@ -19,6 +19,7 @@ export interface SettingsClientProps {
   initialCategories: CategoryDTO[];
   initialPeople: PersonDTO[];
   pendingMergeReviewCount: number;
+  initialMonthlyReservePaise?: number;
   currentMonth: string;
   ownerInitials: string;
 }
@@ -28,6 +29,7 @@ export function SettingsClient({
   initialCategories,
   initialPeople,
   pendingMergeReviewCount,
+  initialMonthlyReservePaise = 0,
   currentMonth,
   ownerInitials,
 }: SettingsClientProps) {
@@ -52,8 +54,17 @@ export function SettingsClient({
   const [accType, setAccType] = useState<"BANK" | "CASH" | "WALLET" | "TELECOM">("BANK");
   const [accSubtitle, setAccSubtitle] = useState("");
   const [accOpeningRupees, setAccOpeningRupees] = useState("0.00");
+  const [accCountsAsSpendable, setAccCountsAsSpendable] = useState(true);
   const [accError, setAccError] = useState<string | null>(null);
   const [accSaving, setAccSaving] = useState(false);
+
+  // Safe-to-Spend Monthly Reserve state
+  const [reserveRupees, setReserveRupees] = useState(() =>
+    paiseToDecimalString(initialMonthlyReservePaise)
+  );
+  const [reserveSaving, setReserveSaving] = useState(false);
+  const [reserveMessage, setReserveMessage] = useState<string | null>(null);
+  const [reserveError, setReserveError] = useState<string | null>(null);
 
   // Person Drawer state
   const [personModalOpen, setPersonModalOpen] = useState(false);
@@ -168,6 +179,7 @@ export function SettingsClient({
     setAccType(acc.type);
     setAccSubtitle(acc.subtitle ?? "");
     setAccOpeningRupees(paiseToDecimalString(acc.openingBalancePaise));
+    setAccCountsAsSpendable(acc.countsAsSpendable);
     setAccError(null);
     setAccModalOpen(true);
   }
@@ -178,6 +190,7 @@ export function SettingsClient({
     setAccType("BANK");
     setAccSubtitle("");
     setAccOpeningRupees("0.00");
+    setAccCountsAsSpendable(true);
     setAccError(null);
     setAccModalOpen(true);
   }
@@ -202,6 +215,7 @@ export function SettingsClient({
           type: accType,
           subtitle: accSubtitle.trim() || null,
           openingBalanceRupees: accOpeningRupees.trim() || "0",
+          countsAsSpendable: accCountsAsSpendable,
         }),
       });
       const json = (await res.json()) as { error?: { message?: string } };
@@ -226,6 +240,38 @@ export function SettingsClient({
       body: JSON.stringify({ isActive: !acc.isActive }),
     });
     await refreshAll();
+  }
+
+  async function handleSaveReserve(event: FormEvent) {
+    event.preventDefault();
+    setReserveError(null);
+    setReserveMessage(null);
+    setReserveSaving(true);
+    try {
+      const res = await fetch("/api/settings/vault", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          monthlyReserveRupees: reserveRupees.trim() || "0",
+        }),
+      });
+      const json = (await res.json()) as {
+        monthlyReservePaise?: number;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setReserveError(json.error?.message ?? "Could not save monthly reserve.");
+        return;
+      }
+      if (typeof json.monthlyReservePaise === "number") {
+        setReserveRupees(paiseToDecimalString(json.monthlyReservePaise));
+      }
+      setReserveMessage("Monthly reserve saved.");
+    } catch {
+      setReserveError("Network error while saving monthly reserve.");
+    } finally {
+      setReserveSaving(false);
+    }
   }
 
   function openNewPerson() {
@@ -350,6 +396,9 @@ export function SettingsClient({
                       <span className="font-body text-body-md text-on-surface truncate">
                         {acc.name}
                       </span>
+                      {!acc.countsAsSpendable ? (
+                        <Badge variant="neutral">Non-spendable</Badge>
+                      ) : null}
                       {!acc.isActive ? <Badge variant="neutral">Archived</Badge> : null}
                     </div>
                     <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
@@ -483,12 +532,47 @@ export function SettingsClient({
             <div>
               <Link
                 href="/settings/merge-review"
-                className="inline-flex items-center gap-xs font-body text-body-sm text-primary hover:underline"
+                className="inline-flex items-center gap-xs font-body text-body-sm text-primary hover:underline min-h-[44px]"
               >
                 <span>Open merge review queue</span>
                 <MaterialIcon name="arrow_forward" size={16} />
               </Link>
             </div>
+          </section>
+
+          {/* Safe-to-Spend Monthly Reserve Settings */}
+          <section className="bg-surface border border-border rounded-lg p-xl flex flex-col gap-md">
+            <div className="flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                SAFE-TO-SPEND RESERVE
+              </span>
+              <p className="font-body text-body-sm text-text-secondary">
+                Monthly reserve subtracted from spendable accounts alongside known
+                obligations you owe others.
+              </p>
+            </div>
+            <form onSubmit={handleSaveReserve} className="flex flex-col gap-md" noValidate>
+              <InputField
+                label="Monthly reserve (INR)"
+                placeholder="0.00"
+                value={reserveRupees}
+                onChange={(e) => setReserveRupees(e.target.value)}
+                monospace
+              />
+              {reserveError ? (
+                <p role="alert" className="font-body text-body-sm text-negative">
+                  {reserveError}
+                </p>
+              ) : null}
+              {reserveMessage ? (
+                <p role="status" className="font-body text-body-sm text-primary">
+                  {reserveMessage}
+                </p>
+              ) : null}
+              <Button type="submit" variant="secondary" disabled={reserveSaving}>
+                <span>{reserveSaving ? "Saving…" : "Save reserve"}</span>
+              </Button>
+            </form>
           </section>
         </div>
 
@@ -721,6 +805,18 @@ export function SettingsClient({
             onChange={(e) => setAccOpeningRupees(e.target.value)}
             monospace
           />
+
+          <label className="flex items-center justify-between gap-md py-xs min-h-[44px] cursor-pointer">
+            <span className="font-body text-body-sm text-on-surface">
+              Count balance in Safe-to-Spend
+            </span>
+            <input
+              type="checkbox"
+              checked={accCountsAsSpendable}
+              onChange={(e) => setAccCountsAsSpendable(e.target.checked)}
+              className="w-5 h-5 rounded border-border bg-surface-raised text-primary"
+            />
+          </label>
 
           {accError ? (
             <p role="alert" className="font-body text-body-sm text-negative">

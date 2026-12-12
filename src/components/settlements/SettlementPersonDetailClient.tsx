@@ -103,7 +103,7 @@ export function SettlementPersonDetailClient({
               leadingIcon="north_east"
               onClick={() => openSettle("PAID", detail.youOweRemainingPaise)}
             >
-              <span>Record paid</span>
+              <span>Mark as paid</span>
             </Button>
           ) : null}
         </div>

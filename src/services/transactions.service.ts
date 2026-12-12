@@ -271,7 +271,9 @@ async function validateTransactionReferences(params: {
   tripId: string | null;
   paidByPersonId: string | null;
   sharePersonIds: ReadonlyArray<string>;
+  enforceActivePeople?: boolean;
 }): Promise<void> {
+  const enforceActivePeople = params.enforceActivePeople ?? true;
   if (params.paidByPersonId) {
     if (params.type !== "EXPENSE") {
       throw new ServiceError(
@@ -289,10 +291,17 @@ async function validateTransactionReferences(params: {
     }
     const payer = await prisma.person.findUnique({
       where: { id: params.paidByPersonId },
-      select: { id: true },
+      select: { id: true, name: true, isActive: true },
     });
     if (!payer) {
       throw new ServiceError(400, "PERSON_NOT_FOUND", "Selected payer does not exist.");
+    }
+    if (enforceActivePeople && !payer.isActive) {
+      throw new ServiceError(
+        400,
+        "PERSON_INACTIVE",
+        `Person "${payer.name}" is archived and cannot be used as payer.`
+      );
     }
   } else {
     if (!params.accountId) {
@@ -405,7 +414,7 @@ async function validateTransactionReferences(params: {
     const uniqueIds = Array.from(new Set(params.sharePersonIds));
     const foundPeople = await prisma.person.findMany({
       where: { id: { in: uniqueIds } },
-      select: { id: true },
+      select: { id: true, name: true, isActive: true },
     });
     if (foundPeople.length !== uniqueIds.length) {
       throw new ServiceError(
@@ -413,6 +422,16 @@ async function validateTransactionReferences(params: {
         "SHARE_PERSON_NOT_FOUND",
         "One or more selected participants do not exist."
       );
+    }
+    if (enforceActivePeople) {
+      const inactive = foundPeople.find((p) => !p.isActive);
+      if (inactive) {
+        throw new ServiceError(
+          400,
+          "PERSON_INACTIVE",
+          `Person "${inactive.name}" is archived and cannot be added to a split.`
+        );
+      }
     }
   }
 }
@@ -546,13 +565,14 @@ export async function updateTransaction(
       : existing.isShared || Boolean(nextPaidByPersonId));
 
   const modifyingSplit =
-    input.isShared !== undefined ||
+    (input.isShared !== undefined && input.isShared !== existing.isShared) ||
     input.splitMode !== undefined ||
     input.mySharePaise !== undefined ||
     input.myShareRupees !== undefined ||
     input.participantIds !== undefined ||
     input.shares !== undefined ||
-    input.paidByPersonId !== undefined ||
+    (input.paidByPersonId !== undefined &&
+      input.paidByPersonId !== existing.paidByPersonId) ||
     (existing.isShared &&
       (nextAmountPaise !== existing.amountPaise || nextType !== existing.type));
 
@@ -564,7 +584,7 @@ export async function updateTransaction(
     throw new ServiceError(
       409,
       "SETTLED_SHARES_LOCKED",
-      "Cannot modify split amounts on a transaction that already has settlement allocations."
+      "Cannot modify amount, shares, or payer on a shared transaction that already has settlement allocations."
     );
   }
 
@@ -606,6 +626,7 @@ export async function updateTransaction(
     tripId: nextTripId,
     paidByPersonId: nextPaidByPersonId,
     sharePersonIds: (nextShareRows ?? existing.shares).map((s) => s.personId),
+    enforceActivePeople: modifyingSplit,
   });
 
   const nextExtra =

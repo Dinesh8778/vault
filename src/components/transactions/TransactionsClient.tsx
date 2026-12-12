@@ -10,6 +10,7 @@ import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import {
   formatDateFull,
   formatDayShort,
+  formatIstDateKey,
   formatMonthLong,
   formatMonthShort,
 } from "@/lib/date";
@@ -557,10 +558,10 @@ function groupTransactionsByDate(items: ReadonlyArray<TransactionDTO>) {
     }
   >();
 
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = formatIstDateKey(new Date());
 
   for (const tx of items) {
-    const dateKey = tx.occurredAt.slice(0, 10);
+    const dateKey = formatIstDateKey(new Date(tx.occurredAt));
     const existing = groups.get(dateKey);
     const formatted = formatDateFull(tx.occurredAt).toUpperCase();
     const label = dateKey === todayKey ? `TODAY · ${formatted}` : formatted;

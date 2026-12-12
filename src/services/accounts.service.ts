@@ -257,3 +257,29 @@ export async function updateAccount(
   );
   return toAccountDTO(updated, breakdown);
 }
+
+export async function deleteAccount(id: string): Promise<{ deleted: true; id: string }> {
+  const existing = await prisma.account.findUnique({ where: { id }, select: { id: true, name: true } });
+  if (!existing) {
+    throw new ServiceError(404, "ACCOUNT_NOT_FOUND", "Account not found.");
+  }
+
+  const [txCount, settlementCount, adjustmentCount] = await Promise.all([
+    prisma.transaction.count({
+      where: { OR: [{ accountId: id }, { toAccountId: id }] },
+    }),
+    prisma.settlement.count({ where: { accountId: id } }),
+    prisma.accountAdjustment.count({ where: { accountId: id } }),
+  ]);
+
+  if (txCount > 0 || settlementCount > 0 || adjustmentCount > 0) {
+    throw new ServiceError(
+      409,
+      "ACCOUNT_HAS_HISTORY",
+      `Account "${existing.name}" has existing ledger history and can only be deactivated, never deleted.`
+    );
+  }
+
+  await prisma.account.delete({ where: { id } });
+  return { deleted: true, id };
+}

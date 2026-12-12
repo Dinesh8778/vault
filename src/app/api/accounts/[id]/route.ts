@@ -6,7 +6,7 @@ import {
   validationErrorResponse,
 } from "@/lib/api/responses";
 import { updateAccountSchema } from "@/lib/validation/accounts";
-import { updateAccount } from "@/services/accounts.service";
+import { deleteAccount, updateAccount } from "@/services/accounts.service";
 
 export async function PATCH(
   request: Request,
@@ -31,6 +31,22 @@ export async function PATCH(
   try {
     const account = await updateAccount(id, parsed.data);
     return jsonNoStore({ account });
+  } catch (error) {
+    return handleServiceError(error);
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth(request);
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  try {
+    const result = await deleteAccount(id);
+    return jsonNoStore(result);
   } catch (error) {
     return handleServiceError(error);
   }
