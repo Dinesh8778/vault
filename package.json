@@ -15,6 +15,7 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:studio": "prisma studio",
     "db:backup": "tsx scripts/backup-db.ts",
+    "backup:db": "tsx scripts/backup-db.ts",
     "import:money-manager": "tsx scripts/import-money-manager.ts",
     "merge:expenses": "tsx scripts/merge-expenses.ts"
   },

@@ -52,6 +52,12 @@ export const updateAccountSchema = z
         message: "Provide either openingBalancePaise or openingBalanceRupees, not both.",
       });
     }
+    if (!Object.values(data).some((v) => v !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide at least one account field to update.",
+      });
+    }
   });
 
 export type CreateAccountInput = z.infer<typeof createAccountSchema>;

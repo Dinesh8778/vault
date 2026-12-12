@@ -72,6 +72,7 @@ export function TransactionsClient({
       if (nextFilters.month) params.set("month", nextFilters.month);
       if (nextFilters.accountId) params.set("accountId", nextFilters.accountId);
       if (nextFilters.categoryId) params.set("categoryId", nextFilters.categoryId);
+      params.set("limit", "25");
       if (cursor) params.set("cursor", cursor);
 
       const txRes = await fetch(`/api/transactions?${params.toString()}`);
@@ -518,17 +519,26 @@ export function TransactionsClient({
             ))}
           </div>
 
-          {nextCursor ? (
-            <div className="flex justify-center">
-              <Button
-                variant="secondary"
-                disabled={loading}
-                onClick={() =>
-                  void fetchLedger({ month, accountId, categoryId }, nextCursor)
-                }
-              >
-                <span>{loading ? "Loading…" : "Load older entries"}</span>
-              </Button>
+          {transactions.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-md pt-xs">
+              <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
+                Showing {transactions.length} of {totals.transactionCount} entries
+              </span>
+              {nextCursor ? (
+                <Button
+                  variant="secondary"
+                  disabled={loading}
+                  onClick={() =>
+                    void fetchLedger({ month, accountId, categoryId }, nextCursor)
+                  }
+                >
+                  <span>
+                    {loading
+                      ? "Loading…"
+                      : `Load older entries (${Math.max(0, totals.transactionCount - transactions.length)} remaining)`}
+                  </span>
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </>

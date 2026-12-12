@@ -9,7 +9,6 @@ const PUBLIC_PAGE_PATHS = new Set(["/login"]);
 const PUBLIC_API_PATHS = new Set([
   "/api/health",
   "/api/auth/login",
-  "/api/auth/logout",
 ]);
 
 function isStaticAsset(pathname: string): boolean {

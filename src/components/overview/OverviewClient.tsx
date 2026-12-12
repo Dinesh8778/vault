@@ -329,6 +329,7 @@ export function OverviewClient({
           {/* Mobile Single Money-to-Collect Card linked to Settlements */}
           <Link
             href="/settlements"
+            prefetch={false}
             className="md:hidden bg-surface border border-border rounded-lg p-lg flex items-center justify-between gap-md hover:bg-surface-raised transition-colors duration-state-change"
           >
             <div className="flex flex-col gap-xs">
@@ -359,6 +360,7 @@ export function OverviewClient({
               </span>
               <Link
                 href="/accounts"
+                prefetch={false}
                 className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-primary"
               >
                 All {accounts.length}
@@ -369,6 +371,7 @@ export function OverviewClient({
                 <Link
                   key={account.id}
                   href="/accounts"
+                  prefetch={false}
                   className="shrink-0 w-[156px] bg-surface border border-border rounded-lg p-md flex flex-col gap-xs hover:bg-surface-raised transition-colors duration-state-change"
                 >
                   <span className="font-body text-body-sm text-text-secondary truncate">
@@ -427,6 +430,7 @@ export function OverviewClient({
               </span>
               <Link
                 href="/transactions"
+                prefetch={false}
                 className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-primary"
               >
                 Ledger
@@ -448,6 +452,7 @@ export function OverviewClient({
                   <Link
                     key={tx.id}
                     href={`/transactions/${tx.id}`}
+                    prefetch={false}
                     className="w-full text-left p-md flex items-center justify-between gap-md min-h-[60px] active:bg-surface-hover"
                   >
                     <div className="flex items-center gap-md min-w-0">
@@ -514,6 +519,7 @@ export function OverviewClient({
               </span>
               <Link
                 href="/accounts"
+                prefetch={false}
                 className="inline-flex items-center justify-end min-w-[44px] min-h-[44px] font-label text-label-md text-primary hover:underline"
               >
                 Manage
@@ -551,6 +557,7 @@ export function OverviewClient({
           <section className="hidden md:flex bg-surface border border-border rounded-lg p-xl flex-col gap-lg">
             <Link
               href="/settlements"
+              prefetch={false}
               className="flex items-center justify-between gap-md min-h-[44px] group"
             >
               <div className="flex flex-col gap-xs">
@@ -578,6 +585,7 @@ export function OverviewClient({
                   <Link
                     key={person.personId}
                     href={`/settlements/${person.personId}`}
+                    prefetch={false}
                     className="min-h-[44px] py-xs flex items-center justify-between hover:text-primary"
                   >
                     <span className="font-body text-body-md text-on-surface">
@@ -603,6 +611,7 @@ export function OverviewClient({
               </span>
               <Link
                 href="/settlements"
+                prefetch={false}
                 className="inline-flex items-center min-h-[44px] font-label text-label-md text-primary hover:underline"
               >
                 Settlements →
@@ -618,6 +627,7 @@ export function OverviewClient({
               </span>
               <Link
                 href="/transactions"
+                prefetch={false}
                 className="inline-flex items-center min-h-[44px] font-label text-label-md text-primary hover:underline"
               >
                 All transactions

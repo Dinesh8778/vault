@@ -36,7 +36,9 @@ const nullableShortString = (maxLength: number) =>
     .max(maxLength)
     .nullable()
     .optional()
-    .transform((val) => (val && val.length > 0 ? val : null));
+    .transform((val) =>
+      val === undefined ? undefined : val && val.length > 0 ? val : null
+    );
 
 const extraJsonSchema = z.record(z.string(), z.unknown()).nullable().optional();
 
@@ -70,7 +72,7 @@ export const transactionListQuerySchema = z.object({
   month: monthParamSchema.optional(),
   accountId: z.string().trim().min(1).optional(),
   categoryId: z.string().trim().min(1).optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(100),
+  limit: z.coerce.number().int().min(1).max(200).default(25),
   cursor: z.string().trim().min(1).optional(),
 });
 
@@ -288,6 +290,12 @@ export const updateTransactionSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Provide either mySharePaise or myShareRupees, not both.",
+      });
+    }
+    if (!Object.values(data).some((v) => v !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide at least one transaction field to update.",
       });
     }
   });

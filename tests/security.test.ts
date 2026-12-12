@@ -227,4 +227,211 @@ describe("Phase 6 Security & Soft-Deletion Audit", () => {
       await db.close();
     }
   });
+
+  it("walks every route handler under src/app/api and returns 401 without a session (except login and health)", async () => {
+    const prevSecret = process.env.VAULT_SESSION_SECRET;
+    process.env.VAULT_SESSION_SECRET =
+      "test-session-secret-minimum-32-characters-long-1234";
+
+    try {
+      const routeModules = import.meta.glob<Record<string, unknown>>(
+        "../src/app/api/**/route.ts",
+        { eager: true }
+      );
+      const httpMethods = ["GET", "POST", "PATCH", "PUT", "DELETE"] as const;
+      const checkedRoutes: string[] = [];
+
+      for (const [relativeFile, mod] of Object.entries(routeModules).sort(([a], [b]) =>
+        a.localeCompare(b)
+      )) {
+        const apiPath =
+          "/" +
+          relativeFile
+            .replace(/^\.\.\/src\/app\//, "")
+            .replace(/\/route\.ts$/, "")
+            .replace(/\[([^\]]+)\]/g, "test-$1");
+
+        if (apiPath === "/api/auth/login" || apiPath === "/api/health") {
+          continue;
+        }
+
+        const methodsForFile = httpMethods.filter(
+          (method) => typeof mod[method] === "function"
+        );
+        expect(methodsForFile.length).toBeGreaterThan(0);
+
+        for (const method of methodsForFile) {
+          const handler = mod[method] as (
+            request: NextRequest,
+            context: { params: Promise<{ id: string; personId: string }> }
+          ) => Promise<Response>;
+
+          const req = new NextRequest(`http://localhost:3000${apiPath}`, {
+            method,
+          });
+          const res = await handler(req, {
+            params: Promise.resolve({ id: "missing-id", personId: "missing-person" }),
+          });
+          expect(
+            res.status,
+            `${method} ${apiPath} (${relativeFile}) must return 401 without a session`
+          ).toBe(401);
+
+          const proxyRes = await proxy(req);
+          expect(
+            proxyRes.status,
+            `proxy ${method} ${apiPath} must return 401 without a session`
+          ).toBe(401);
+
+          checkedRoutes.push(`${method} ${apiPath}`);
+        }
+      }
+
+      expect(checkedRoutes.length).toBeGreaterThanOrEqual(30);
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.VAULT_SESSION_SECRET;
+      } else {
+        process.env.VAULT_SESSION_SECRET = prevSecret;
+      }
+    }
+  });
+
+  it("returns clean 4xx JSON errors with zero stack traces for malformed bodies on every POST and PATCH route", async () => {
+    const prevSecret = process.env.VAULT_SESSION_SECRET;
+    const testSecret = "test-session-secret-minimum-32-characters-long-1234";
+    process.env.VAULT_SESSION_SECRET = testSecret;
+
+    try {
+      const { token } = await createSessionToken({
+        name: "Dinesh",
+        initials: "DK",
+        secret: testSecret,
+        ttlSeconds: 300,
+      });
+
+      const routeModules = import.meta.glob<Record<string, unknown>>(
+        "../src/app/api/**/route.ts",
+        { eager: true }
+      );
+      const checkedPayloads: string[] = [];
+
+      for (const [relativeFile, mod] of Object.entries(routeModules).sort(([a], [b]) =>
+        a.localeCompare(b)
+      )) {
+        const apiPath =
+          "/" +
+          relativeFile
+            .replace(/^\.\.\/src\/app\//, "")
+            .replace(/\/route\.ts$/, "")
+            .replace(/\[([^\]]+)\]/g, "test-$1");
+
+        // Logout takes no JSON body
+        if (apiPath === "/api/auth/logout") continue;
+
+        for (const method of ["POST", "PATCH"] as const) {
+          if (typeof mod[method] !== "function") continue;
+          const handler = mod[method] as (
+            request: NextRequest,
+            context: { params: Promise<{ id: string; personId: string }> }
+          ) => Promise<Response>;
+
+          // Case 1: invalid JSON syntax
+          const badJsonReq = new NextRequest(`http://localhost:3000${apiPath}`, {
+            method,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+              "x-forwarded-for": `198.51.100.${checkedPayloads.length + 1}`,
+            },
+            body: "{malformed-json",
+          });
+          const badJsonRes = await handler(badJsonReq, {
+            params: Promise.resolve({ id: "missing-id", personId: "missing-person" }),
+          });
+          expect(badJsonRes.status, `${method} ${apiPath} malformed JSON`).toBe(400);
+          const badJsonText = await badJsonRes.text();
+          expect(badJsonText).not.toMatch(/\bat\s+[^\s]+:\d+:\d+/);
+          expect(badJsonText.toLowerCase()).not.toContain('"stack"');
+          const badJsonParsed = JSON.parse(badJsonText) as {
+            error?: { code?: string; message?: string };
+          };
+          expect(badJsonParsed.error?.code).toBe("INVALID_JSON");
+
+          // Case 2: empty JSON object
+          const emptyBodyReq = new NextRequest(`http://localhost:3000${apiPath}`, {
+            method,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+              "x-forwarded-for": `198.51.100.${checkedPayloads.length + 100}`,
+            },
+            body: "{}",
+          });
+          const emptyBodyRes = await handler(emptyBodyReq, {
+            params: Promise.resolve({ id: "missing-id", personId: "missing-person" }),
+          });
+          expect(
+            emptyBodyRes.status,
+            `${method} ${apiPath} empty {} must be 4xx`
+          ).toBeGreaterThanOrEqual(400);
+          expect(
+            emptyBodyRes.status,
+            `${method} ${apiPath} empty {} must not be 5xx`
+          ).toBeLessThan(500);
+          const emptyText = await emptyBodyRes.text();
+          expect(emptyText).not.toMatch(/\bat\s+[^\s]+:\d+:\d+/);
+          expect(emptyText.toLowerCase()).not.toContain('"stack"');
+
+          // Case 3: valid JSON with invalid types/structure
+          const invalidSchemaReq = new NextRequest(`http://localhost:3000${apiPath}`, {
+            method,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+              "x-forwarded-for": `198.51.100.${checkedPayloads.length + 50}`,
+            },
+            body: JSON.stringify({
+              type: 99999,
+              amountPaise: "not-a-number",
+              amountRupees: -999,
+              name: 123,
+              action: "INVALID_ACTION",
+              monthlyReserveRupees: "invalid",
+              passphrase: 123,
+              unexpectedField: true,
+            }),
+          });
+          const invalidSchemaRes = await handler(invalidSchemaReq, {
+            params: Promise.resolve({ id: "missing-id", personId: "missing-person" }),
+          });
+          expect(
+            invalidSchemaRes.status,
+            `${method} ${apiPath} invalid body must be 4xx`
+          ).toBeGreaterThanOrEqual(400);
+          expect(
+            invalidSchemaRes.status,
+            `${method} ${apiPath} invalid body must not be 5xx`
+          ).toBeLessThan(500);
+          const schemaText = await invalidSchemaRes.text();
+          expect(schemaText).not.toMatch(/\bat\s+[^\s]+:\d+:\d+/);
+          expect(schemaText.toLowerCase()).not.toContain('"stack"');
+          const schemaParsed = JSON.parse(schemaText) as {
+            error?: { code?: string; message?: string };
+          };
+          expect(typeof schemaParsed.error?.message).toBe("string");
+
+          checkedPayloads.push(`${method} ${apiPath}`);
+        }
+      }
+
+      expect(checkedPayloads.length).toBeGreaterThanOrEqual(14);
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.VAULT_SESSION_SECRET;
+      } else {
+        process.env.VAULT_SESSION_SECRET = prevSecret;
+      }
+    }
+  });
 });

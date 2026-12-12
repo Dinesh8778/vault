@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -364,6 +365,26 @@ async function main() {
 
     fs.writeFileSync(csvPath, formatTransactionsCsv(exportDtos), "utf8");
 
+    const pgDumpUrl = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+    let pgDumpPath: string | null = null;
+    if (pgDumpUrl) {
+      const dumpTarget = path.join(outDir, `vault-pgdump-${stamp}.dump`);
+      const pgRes = spawnSync(
+        "pg_dump",
+        ["--format=custom", "--no-owner", "--no-privileges", "--file", dumpTarget, pgDumpUrl],
+        { encoding: "utf8" }
+      );
+      if (!pgRes.error && pgRes.status === 0) {
+        pgDumpPath = dumpTarget;
+      } else {
+        console.log(
+          "pg_dump skipped  :",
+          pgRes.error?.message ?? pgRes.stderr?.trim() ?? "pg_dump unavailable"
+        );
+      }
+    }
+
+    if (pgDumpPath) console.log("pg_dump archive   :", pgDumpPath);
     console.log("Backup JSON written:", jsonPath);
     console.log("Backup SHA-256     :", sha256);
     console.log("CSV Recovery Export:", csvPath);

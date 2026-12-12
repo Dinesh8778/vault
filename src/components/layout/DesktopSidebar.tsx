@@ -55,6 +55,7 @@ export function DesktopSidebar({
                 <Link
                   key={item.id}
                   href={item.href}
+                  prefetch={false}
                   aria-label={item.label}
                   aria-current={isActive ? "page" : undefined}
                   className={
@@ -185,6 +186,7 @@ function SidebarContent({
               <Link
                 key={item.id}
                 href={item.href}
+                prefetch={false}
                 onClick={onCloseDrawer}
                 aria-current={isActive ? "page" : undefined}
                 className={

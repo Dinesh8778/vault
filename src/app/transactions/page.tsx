@@ -34,7 +34,7 @@ export default async function TransactionsPage() {
   if (process.env.DATABASE_URL) {
     try {
       const [txRes, accRes, catRes, pplRes] = await Promise.all([
-        listTransactions({ month: currentMonth, limit: 100 }),
+        listTransactions({ month: currentMonth, limit: 25 }),
         listAccountsWithBalances({ includeInactive: false }),
         listCategoriesHierarchy({ includeInactive: false }),
         listPeople({ includeInactive: false }),

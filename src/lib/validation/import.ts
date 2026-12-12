@@ -32,11 +32,24 @@ const accountOpeningBalanceEntrySchema = z
     }
   });
 
-export const openingBalanceConfigSchema = z.object({
-  cutoffDate: nullableDateStringSchema,
-  notes: z.string().optional(),
-  accounts: z.record(z.string(), accountOpeningBalanceEntrySchema).default({}),
-});
+export const openingBalanceConfigSchema = z
+  .object({
+    cutoffDate: nullableDateStringSchema,
+    notes: z.string().optional(),
+    accounts: z.record(z.string(), accountOpeningBalanceEntrySchema).default({}),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (
+      data.cutoffDate === undefined &&
+      Object.keys(data.accounts).length === 0
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide cutoffDate or account balances.",
+      });
+    }
+  });
 
 export type OpeningBalanceConfigInput = z.input<typeof openingBalanceConfigSchema>;
 export type ParsedOpeningBalanceConfig = z.output<typeof openingBalanceConfigSchema>;
