@@ -25,7 +25,6 @@ export interface SettlementFormSheetProps {
   defaultPersonId?: string;
   defaultDirection?: "RECEIVED" | "PAID";
   defaultAmountPaise?: number;
-  defaultScope?: "ALL" | "LAUNDRY";
   onSaved: (result?: SettlementSavedResult) => void;
 }
 
@@ -44,30 +43,24 @@ export function SettlementFormSheet({
   defaultPersonId,
   defaultDirection = "RECEIVED",
   defaultAmountPaise,
-  defaultScope = "ALL",
   onSaved,
 }: SettlementFormSheetProps) {
   return (
     <ResponsiveOverlay
       open={open}
       onClose={onClose}
-      title={defaultScope === "LAUNDRY" ? "Record Laundry Repayment" : "Record Settlement"}
-      subtitle={
-        defaultScope === "LAUNDRY"
-          ? "Allocates automatically to oldest pending laundry shares first (FIFO)."
-          : "Automatically allocates to oldest pending shares first (FIFO)."
-      }
+      title="Record Settlement"
+      subtitle="Automatically allocates to oldest pending shares first (FIFO)."
     >
       {open ? (
         <SettlementFormContent
-          key={`${defaultPersonId ?? "any"}-${defaultDirection}-${defaultScope}-${defaultAmountPaise ?? ""}`}
+          key={`${defaultPersonId ?? "any"}-${defaultDirection}-${defaultAmountPaise ?? ""}`}
           onClose={onClose}
           people={people}
           accounts={accounts}
           defaultPersonId={defaultPersonId}
           defaultDirection={defaultDirection}
           defaultAmountPaise={defaultAmountPaise}
-          defaultScope={defaultScope}
           onSaved={onSaved}
         />
       ) : null}
@@ -82,7 +75,6 @@ function SettlementFormContent({
   defaultPersonId,
   defaultDirection = "RECEIVED",
   defaultAmountPaise,
-  defaultScope = "ALL",
   onSaved,
 }: Omit<SettlementFormSheetProps, "open">) {
   const activeAccounts = accounts.filter((a) => a.isActive);
@@ -194,7 +186,6 @@ function SettlementFormContent({
           direction,
           accountId,
           ...(direction === "RECEIVED" ? { paymentMethod } : {}),
-          scope: defaultScope,
           amountRupees: amountRupees.trim(),
           occurredAt,
           note: note.trim() || null,
@@ -221,7 +212,7 @@ function SettlementFormContent({
               amountPaise: json.settlement.amountPaise,
               accountName: json.settlement.accountName,
               remainingPendingPaise: json.remainingPendingPaise ?? 0,
-              scope: defaultScope,
+              scope: "ALL",
               direction,
             }
           : undefined
@@ -268,12 +259,6 @@ function SettlementFormContent({
           Paid (I owe)
         </button>
       </div>
-
-      {defaultScope === "LAUNDRY" ? (
-        <div className="px-md py-xs rounded bg-surface-raised border border-strong-accent/40 text-body-sm text-strong-accent">
-          Allocating strictly to oldest pending laundry shares first.
-        </div>
-      ) : null}
 
       <label className="flex flex-col gap-xs">
         <span className="font-label text-label-xs uppercase text-text-secondary">
@@ -393,11 +378,7 @@ function SettlementFormContent({
 
       <InputField
         label="Note (optional)"
-        placeholder={
-          defaultScope === "LAUNDRY"
-            ? "e.g. Laundry repayment via Cash or UPI"
-            : "e.g. UPI transfer for dinner"
-        }
+        placeholder="e.g. UPI transfer or cash repayment"
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />

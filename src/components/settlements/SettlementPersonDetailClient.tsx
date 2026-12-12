@@ -43,7 +43,6 @@ export function SettlementPersonDetailClient({
       ? initialDetail.youOweRemainingPaise
       : undefined
   );
-  const [scope, setScope] = useState<"ALL" | "LAUNDRY">("ALL");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   async function refreshDetail() {
@@ -53,26 +52,18 @@ export function SettlementPersonDetailClient({
     }
   }
 
-  function openSettle(
-    dir: "RECEIVED" | "PAID",
-    amt?: number,
-    nextScope: "ALL" | "LAUNDRY" = "ALL"
-  ) {
+  function openSettle(dir: "RECEIVED" | "PAID", amt?: number) {
     setDirection(dir);
     setAmountPaise(amt);
-    setScope(nextScope);
     setSheetOpen(true);
   }
 
   function handleSaved(result?: SettlementSavedResult) {
     void refreshDetail();
     if (!result) return;
-    const scopeLabel = result.scope === "LAUNDRY" ? "laundry " : "";
     const remainingLabel =
       result.remainingPendingPaise > 0
-        ? `Remaining ${scopeLabel}balance: ${formatInrFromPaise(
-            result.remainingPendingPaise
-          )}.`
+        ? `Remaining balance: ${formatInrFromPaise(result.remainingPendingPaise)}.`
         : `Fully settled (₹0.00 remaining).`;
     setStatusMessage(
       `Recorded ${formatInrFromPaise(result.amountPaise)} ${
@@ -116,31 +107,11 @@ export function SettlementPersonDetailClient({
         </div>
 
         <div className="flex flex-wrap gap-sm">
-          {detail.laundryRemainingPaise > 0 &&
-          detail.laundryRemainingPaise < detail.owedToMeRemainingPaise ? (
-            <Button
-              variant="secondary"
-              leadingIcon="local_laundry_service"
-              onClick={() =>
-                openSettle("RECEIVED", detail.laundryRemainingPaise, "LAUNDRY")
-              }
-            >
-              <span>Settle laundry ({formatInrFromPaise(detail.laundryRemainingPaise)})</span>
-            </Button>
-          ) : null}
           {detail.owedToMeRemainingPaise > 0 ? (
             <Button
               variant="primary"
               leadingIcon="south_west"
-              onClick={() =>
-                openSettle(
-                  "RECEIVED",
-                  detail.owedToMeRemainingPaise,
-                  detail.laundryRemainingPaise === detail.owedToMeRemainingPaise
-                    ? "LAUNDRY"
-                    : "ALL"
-                )
-              }
+              onClick={() => openSettle("RECEIVED", detail.owedToMeRemainingPaise)}
             >
               <span>Mark as Paid</span>
             </Button>
@@ -149,10 +120,10 @@ export function SettlementPersonDetailClient({
             <Button
               variant="secondary"
               leadingIcon="north_east"
-              onClick={() => openSettle("PAID", detail.youOweRemainingPaise, "ALL")}
+              onClick={() => openSettle("PAID", detail.youOweRemainingPaise)}
             >
               <span>
-                {detail.owedToMeRemainingPaise > 0 ? "Record paid" : "Mark as paid"}
+                {detail.owedToMeRemainingPaise > 0 ? "Record paid" : "Mark as Paid"}
               </span>
             </Button>
           ) : null}
@@ -256,7 +227,6 @@ export function SettlementPersonDetailClient({
                         share.categoryName ??
                         "Shared expense"}
                     </Link>
-                    {share.isLaundry ? <Badge variant="info">Laundry</Badge> : null}
                     <Badge
                       variant={
                         share.status === "SETTLED"
@@ -406,7 +376,6 @@ export function SettlementPersonDetailClient({
         defaultPersonId={detail.person.id}
         defaultDirection={direction}
         defaultAmountPaise={amountPaise}
-        defaultScope={scope}
         onSaved={handleSaved}
       />
     </VaultShell>

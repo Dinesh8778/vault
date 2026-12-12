@@ -15,7 +15,6 @@ import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
 import { splitAmountEquallyInPaise } from "@/services/shared";
 import type { TransactionDTO } from "@/services/transactions.service";
-import { LaundrySplitForm } from "./LaundrySplitSheet";
 
 export interface TransactionFormSheetProps {
   open: boolean;
@@ -100,7 +99,6 @@ function TransactionFormContent({
     )?.id ?? "";
 
   const [peopleList, setPeopleList] = useState<PersonDTO[]>([...initialPeople]);
-  const [laundryMode, setLaundryMode] = useState(false);
   const [type, setType] = useState<VaultTransactionType>(
     initialTransaction?.type ?? "EXPENSE"
   );
@@ -191,23 +189,21 @@ function TransactionFormContent({
   }, []);
 
   useEffect(() => {
-    if (initialPeople.length > 0) return;
     let cancelled = false;
     fetch("/api/people")
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { people?: PersonDTO[] } | null) => {
         if (!cancelled && json?.people) {
-          setPeopleList(json.people);
-          if (!paidByPersonId && json.people[0]) {
-            setPaidByPersonId(json.people[0].id);
-          }
+          const fresh = json.people;
+          setPeopleList(fresh);
+          setPaidByPersonId((prev) => prev || fresh[0]?.id || "");
         }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [initialPeople.length, paidByPersonId]);
+  }, []);
 
   const compatibleCategories = categories.filter((c) => {
     if (!c.isActive && c.id !== categoryId) return false;
@@ -250,6 +246,23 @@ function TransactionFormContent({
     }
   }
 
+  function handleWhoPaidChange(otherPaid: boolean) {
+    setPaidByOther(otherPaid);
+    setError(null);
+    setFeedback(null);
+    if (otherPaid) {
+      setIsShared(true);
+      if (!paidByPersonId && peopleList[0]) {
+        setPaidByPersonId(peopleList[0].id);
+      }
+      if (!isEditing) {
+        setSplitMode("CUSTOM");
+      }
+    } else if (!isEditing) {
+      setSplitMode("EQUAL");
+    }
+  }
+
   function toggleParticipant(personId: string) {
     setSelectedParticipantIds((prev) =>
       prev.includes(personId)
@@ -286,6 +299,8 @@ function TransactionFormContent({
       setNewPersonName("");
       if (paidByOther && !paidByPersonId) {
         setPaidByPersonId(added.id);
+      } else if (paidByOther && splitMode === "CUSTOM") {
+        setPaidByPersonId(added.id);
       } else if (!selectedParticipantIds.includes(added.id)) {
         setSelectedParticipantIds((prev) => [...prev, added.id]);
       }
@@ -298,14 +313,15 @@ function TransactionFormContent({
 
   // Compute live split preview
   const splitPreview = (() => {
-    if (type !== "EXPENSE" || !isShared) return null;
+    if (type !== "EXPENSE" || (!isShared && !paidByOther)) return null;
     try {
-      const totalPaise = parseRupeesToPaise(amountRupees.trim() || "0");
-      if (totalPaise <= 0n) return null;
-
       if (paidByOther) {
         if (!paidByPersonId) return null;
+        const payerName =
+          peopleList.find((p) => p.id === paidByPersonId)?.name ?? "payer";
         if (splitMode === "EQUAL") {
+          const totalPaise = parseRupeesToPaise(amountRupees.trim() || "0");
+          if (totalPaise <= 0n) return null;
           const extras = selectedParticipantIds.filter((id) => id !== paidByPersonId);
           const count = 2 + extras.length;
           const parts = splitAmountEquallyInPaise(totalPaise, count);
@@ -313,21 +329,25 @@ function TransactionFormContent({
             mySharePaise: parts[0],
             othersSharePaise: 0n,
             totalPeople: count,
-            summary: `Split ${count} ways · You owe ${
-              peopleList.find((p) => p.id === paidByPersonId)?.name ?? "payer"
-            } ${formatInrFromPaise(parts[0])}`,
+            friendShares: [] as Array<{ personId: string; name: string; amountPaise: bigint }>,
+            summary: `Split ${count} ways · You owe ${payerName} ${formatInrFromPaise(
+              parts[0]
+            )}`,
           };
         }
         const myPaise = parseRupeesToPaise(customMyShareRupees.trim() || "0");
+        if (myPaise <= 0n) return null;
         return {
           mySharePaise: myPaise,
           othersSharePaise: 0n,
           totalPeople: 2,
-          summary: `Your share: ${formatInrFromPaise(myPaise)} (owed to ${
-            peopleList.find((p) => p.id === paidByPersonId)?.name ?? "payer"
-          })`,
+          friendShares: [] as Array<{ personId: string; name: string; amountPaise: bigint }>,
+          summary: `My share (I owe ${payerName}): ${formatInrFromPaise(myPaise)}`,
         };
       }
+
+      const totalPaise = parseRupeesToPaise(amountRupees.trim() || "0");
+      if (totalPaise <= 0n) return null;
 
       if (splitMode === "EQUAL") {
         if (selectedParticipantIds.length === 0) return null;
@@ -335,20 +355,32 @@ function TransactionFormContent({
         const parts = splitAmountEquallyInPaise(totalPaise, count);
         const myShare = parts[0];
         const others = totalPaise - myShare;
+        const friendShares = selectedParticipantIds.map((pid, idx) => ({
+          personId: pid,
+          name: peopleList.find((p) => p.id === pid)?.name ?? "Friend",
+          amountPaise: parts[idx + 1],
+        }));
         return {
           mySharePaise: myShare,
           othersSharePaise: others,
           totalPeople: count,
-          summary: `Total ${count} people · My share ${formatInrFromPaise(
+          friendShares,
+          summary: `My share: ${formatInrFromPaise(
             myShare
-          )} · Others owe ${formatInrFromPaise(others)}`,
+          )} · To collect: ${formatInrFromPaise(others)}`,
         };
       }
 
       let othersSum = 0n;
-      for (const pid of selectedParticipantIds) {
-        othersSum += parseRupeesToPaise(customSharesRupees[pid]?.trim() || "0");
-      }
+      const friendShares = selectedParticipantIds.map((pid) => {
+        const share = parseRupeesToPaise(customSharesRupees[pid]?.trim() || "0");
+        othersSum += share;
+        return {
+          personId: pid,
+          name: peopleList.find((p) => p.id === pid)?.name ?? "Friend",
+          amountPaise: share,
+        };
+      });
       const myShare =
         customMyShareRupees.trim().length > 0
           ? parseRupeesToPaise(customMyShareRupees.trim())
@@ -357,11 +389,10 @@ function TransactionFormContent({
         mySharePaise: myShare,
         othersSharePaise: othersSum,
         totalPeople: selectedParticipantIds.length + 1,
-        summary: `My share ${formatInrFromPaise(
+        friendShares,
+        summary: `My share: ${formatInrFromPaise(
           myShare
-        )} + Others ${formatInrFromPaise(othersSum)} = ${formatInrFromPaise(
-          myShare + othersSum
-        )}`,
+        )} · To collect: ${formatInrFromPaise(othersSum)}`,
       };
     } catch {
       return null;
@@ -372,9 +403,25 @@ function TransactionFormContent({
     setError(null);
     setFeedback(null);
 
-    if (!amountRupees.trim()) {
-      setError("Enter an amount greater than ₹0.00.");
+    const isOtherPayingCustom =
+      type === "EXPENSE" && paidByOther && splitMode === "CUSTOM";
+    const effectiveAmountRupees =
+      isOtherPayingCustom && !amountRupees.trim()
+        ? customMyShareRupees.trim()
+        : amountRupees.trim();
+
+    if (!effectiveAmountRupees) {
+      setError(
+        isOtherPayingCustom
+          ? "Enter the amount you owe greater than ₹0.00."
+          : "Enter an amount greater than ₹0.00."
+      );
       amountInputRef.current?.focus();
+      return;
+    }
+
+    if (isOtherPayingCustom && !customMyShareRupees.trim()) {
+      setError("Enter your share (amount you owe).");
       return;
     }
 
@@ -395,7 +442,9 @@ function TransactionFormContent({
       return;
     }
 
-    if (type === "EXPENSE" && isShared) {
+    const effectiveShared = type === "EXPENSE" && (isShared || paidByOther);
+
+    if (effectiveShared) {
       if (paidByOther && !paidByPersonId) {
         setError("Select who paid for this expense.");
         return;
@@ -408,37 +457,36 @@ function TransactionFormContent({
 
     setSubmitting(true);
     try {
-      const sharedPayload =
-        type === "EXPENSE" && isShared
-          ? {
-              isShared: true,
-              paidByPersonId: paidByOther ? paidByPersonId : null,
-              splitMode,
-              ...(splitMode === "EQUAL"
-                ? { participantIds: selectedParticipantIds }
-                : paidByOther
-                ? { myShareRupees: customMyShareRupees.trim() }
-                : {
-                    ...(customMyShareRupees.trim()
-                      ? { myShareRupees: customMyShareRupees.trim() }
-                      : {}),
-                    shares: selectedParticipantIds.map((pid) => ({
-                      personId: pid,
-                      amountRupees: customSharesRupees[pid]?.trim() || "0",
-                    })),
-                  }),
-            }
-          : {
-              isShared: false,
-              paidByPersonId: null,
-            };
+      const sharedPayload = effectiveShared
+        ? {
+            isShared: true,
+            paidByPersonId: paidByOther ? paidByPersonId : null,
+            splitMode,
+            ...(splitMode === "EQUAL"
+              ? { participantIds: selectedParticipantIds }
+              : paidByOther
+              ? { myShareRupees: customMyShareRupees.trim() }
+              : {
+                  ...(customMyShareRupees.trim()
+                    ? { myShareRupees: customMyShareRupees.trim() }
+                    : {}),
+                  shares: selectedParticipantIds.map((pid) => ({
+                    personId: pid,
+                    amountRupees: customSharesRupees[pid]?.trim() || "0",
+                  })),
+                }),
+          }
+        : {
+            isShared: false,
+            paidByPersonId: null,
+          };
 
       const payload = {
         type,
         occurredAt,
         accountId: type === "EXPENSE" && paidByOther ? null : accountId,
         toAccountId: type === "TRANSFER" ? toAccountId : null,
-        amountRupees: amountRupees.trim(),
+        amountRupees: effectiveAmountRupees,
         categoryId: type === "TRANSFER" ? null : categoryId,
         subcategoryId: type === "TRANSFER" || !subcategoryId ? null : subcategoryId,
         note: note.trim() || null,
@@ -473,11 +521,10 @@ function TransactionFormContent({
       onSaved();
 
       if (addAnother && !isEditing) {
-        const label =
-          paidByOther
-            ? peopleList.find((p) => p.id === paidByPersonId)?.name ?? "payer"
-            : accounts.find((a) => a.id === accountId)?.name ?? "account";
-        setFeedback(`Saved ₹${amountRupees.trim()} (${label}).`);
+        const label = paidByOther
+          ? peopleList.find((p) => p.id === paidByPersonId)?.name ?? "payer"
+          : accounts.find((a) => a.id === accountId)?.name ?? "account";
+        setFeedback(`Saved ₹${effectiveAmountRupees} (${label}).`);
         setAmountRupees("");
         setNote("");
         setPlace("");
@@ -531,117 +578,89 @@ function TransactionFormContent({
     ? "Save income"
     : "Save transfer";
 
-  function renderQuickAddTypeTabs() {
-    if (isEditing) {
-      return (
-        <div
-          role="tablist"
-          aria-label="Transaction type"
-          className="grid grid-cols-3 gap-xs bg-surface-raised border border-border rounded p-xs"
-        >
-          {(["EXPENSE", "INCOME", "TRANSFER"] as const).map((tab) => {
-            const active = type === tab;
-            const label =
-              tab === "EXPENSE" ? "Expense" : tab === "INCOME" ? "Income" : "Transfer";
-            return (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => handleTypeChange(tab)}
-                className={
-                  active
-                    ? "py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
-                    : "py-sm rounded-sm text-text-secondary hover:text-on-surface font-label text-label-xs min-h-[44px] transition-colors duration-state-change"
-                }
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      );
-    }
+  const isSomeoneElseDirect =
+    type === "EXPENSE" && paidByOther && splitMode === "CUSTOM";
 
-    return (
+  return (
+    <form onSubmit={handleFormSubmit} className="flex flex-col gap-lg" noValidate>
+      {/* Strictly 3 Segmented Type Tabs: Expense | Income | Transfer */}
       <div
         role="tablist"
         aria-label="Transaction type"
-        className="grid grid-cols-2 sm:grid-cols-4 gap-xs bg-surface-raised border border-border rounded p-xs"
+        className="grid grid-cols-3 gap-xs bg-surface-raised border border-border rounded p-xs"
       >
-        {(
-          [
-            { id: "EXPENSE", label: "Expense" },
-            { id: "INCOME", label: "Income" },
-            { id: "TRANSFER", label: "Transfer" },
-            { id: "LAUNDRY", label: "Laundry Split" },
-          ] as const
-        ).map((tab) => {
-          const active =
-            tab.id === "LAUNDRY" ? laundryMode : !laundryMode && type === tab.id;
+        {(["EXPENSE", "INCOME", "TRANSFER"] as const).map((tab) => {
+          const active = type === tab;
+          const label =
+            tab === "EXPENSE" ? "Expense" : tab === "INCOME" ? "Income" : "Transfer";
           return (
             <button
-              key={tab.id}
+              key={tab}
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => {
-                if (tab.id === "LAUNDRY") {
-                  setLaundryMode(true);
-                  setError(null);
-                  setFeedback(null);
-                } else {
-                  setLaundryMode(false);
-                  handleTypeChange(tab.id);
-                }
-              }}
-              className={`inline-flex items-center justify-center gap-1 px-xs py-sm rounded-sm font-label text-label-xs min-h-[44px] whitespace-nowrap transition-colors duration-state-change ${
+              onClick={() => handleTypeChange(tab)}
+              className={
                 active
-                  ? "bg-primary text-on-primary font-semibold"
-                  : "text-text-secondary hover:text-on-surface"
-              }`}
+                  ? "py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
+                  : "py-sm rounded-sm text-text-secondary hover:text-on-surface font-label text-label-xs min-h-[44px] transition-colors duration-state-change"
+              }
             >
-              {tab.id === "LAUNDRY" ? (
-                <MaterialIcon name="local_laundry_service" size={14} />
-              ) : null}
-              <span>{tab.label}</span>
+              {label}
             </button>
           );
         })}
       </div>
-    );
-  }
 
-  if (!isEditing && laundryMode) {
-    return (
-      <div className="flex flex-col gap-lg">
-        {renderQuickAddTypeTabs()}
-        <LaundrySplitForm
-          accounts={accounts}
-          categories={categories}
-          initialPeople={peopleList}
-          onClose={onClose}
-          onSaved={onSaved}
-          onPersonCreated={(person) =>
-            setPeopleList((prev) =>
-              prev.some((p) => p.id === person.id) ? prev : [...prev, person]
-            )
-          }
-        />
-      </div>
-    );
-  }
-
-  return (
-    <form onSubmit={handleFormSubmit} className="flex flex-col gap-lg" noValidate>
-      {/* Segmented Type Selector */}
-      {renderQuickAddTypeTabs()}
+      {/* Expense Payment Context: WHO PAID? */}
+      {type === "EXPENSE" ? (
+        <div className="flex flex-col gap-xs">
+          <span className="font-label text-label-xs uppercase text-text-secondary">
+            WHO PAID?
+          </span>
+          <div
+            role="tablist"
+            aria-label="Who paid"
+            className="grid grid-cols-2 gap-xs bg-surface-raised border border-border rounded p-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!paidByOther}
+              onClick={() => handleWhoPaidChange(false)}
+              className={
+                !paidByOther
+                  ? "py-sm rounded-sm bg-surface-hover border border-strong-accent/50 text-strong-accent font-label text-label-xs font-semibold min-h-[44px]"
+                  : "py-sm rounded-sm text-text-secondary hover:text-on-surface font-label text-label-xs min-h-[44px]"
+              }
+            >
+              I paid
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={paidByOther}
+              onClick={() => handleWhoPaidChange(true)}
+              className={
+                paidByOther
+                  ? "py-sm rounded-sm bg-surface-hover border border-warning/50 text-warning font-label text-label-xs font-semibold min-h-[44px]"
+                  : "py-sm rounded-sm text-text-secondary hover:text-on-surface font-label text-label-xs min-h-[44px]"
+              }
+            >
+              Someone else paid
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Large INR Amount Input */}
       <label className="flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-strong-accent">
         <span className="font-label text-label-xs uppercase text-text-secondary">
-          AMOUNT (INR)
+          {isSomeoneElseDirect
+            ? "MY SHARE / AMOUNT I OWE (INR)"
+            : type === "EXPENSE" && paidByOther
+            ? "TOTAL BILL PAID BY FRIEND (INR)"
+            : "AMOUNT (INR)"}
         </span>
         <div className="flex items-baseline gap-sm">
           <span className="font-mono text-mono-xl-mobile text-strong-accent">₹</span>
@@ -650,9 +669,14 @@ function TransactionFormContent({
             type="text"
             inputMode="decimal"
             placeholder="0.00"
-            value={amountRupees}
+            aria-label={isSomeoneElseDirect ? "My share amount I owe" : "Amount in INR"}
+            value={isSomeoneElseDirect ? customMyShareRupees : amountRupees}
             onChange={(e) => {
-              setAmountRupees(e.target.value);
+              if (isSomeoneElseDirect) {
+                setCustomMyShareRupees(e.target.value);
+              } else {
+                setAmountRupees(e.target.value);
+              }
               if (error) setError(null);
             }}
             className="w-full min-h-[44px] bg-transparent border-0 p-0 font-mono text-mono-xl-mobile text-on-surface placeholder:text-text-muted focus:outline-none focus:ring-0 tabular-nums"
@@ -665,9 +689,10 @@ function TransactionFormContent({
         {type === "EXPENSE" && paidByOther ? (
           <label className="flex flex-col gap-xs">
             <span className="font-label text-label-xs uppercase text-text-secondary">
-              PAID BY
+              PERSON WHO PAID
             </span>
             <select
+              aria-label="Person who paid"
               value={paidByPersonId}
               onChange={(e) => setPaidByPersonId(e.target.value)}
               className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
@@ -683,9 +708,10 @@ function TransactionFormContent({
         ) : (
           <label className="flex flex-col gap-xs">
             <span className="font-label text-label-xs uppercase text-text-secondary">
-              {type === "TRANSFER" ? "FROM ACCOUNT" : "ACCOUNT"}
+              {type === "TRANSFER" ? "FROM ACCOUNT" : "PAID FROM ACCOUNT"}
             </span>
             <select
+              aria-label={type === "TRANSFER" ? "From account" : "Account"}
               value={accountId}
               onChange={(e) => {
                 const nextId = e.target.value;
@@ -712,6 +738,7 @@ function TransactionFormContent({
               TO ACCOUNT
             </span>
             <select
+              aria-label="To account"
               value={toAccountId}
               onChange={(e) => setToAccountId(e.target.value)}
               className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
@@ -732,6 +759,7 @@ function TransactionFormContent({
             </span>
             <input
               type="date"
+              aria-label="Transaction date"
               value={occurredAt}
               onChange={(e) => setOccurredAt(e.target.value)}
               className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
@@ -747,11 +775,121 @@ function TransactionFormContent({
           </span>
           <input
             type="date"
+            aria-label="Transfer date"
             value={occurredAt}
             onChange={(e) => setOccurredAt(e.target.value)}
             className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
           />
         </label>
+      ) : null}
+
+      {/* Someone Else Paid obligation configuration */}
+      {type === "EXPENSE" && paidByOther ? (
+        <div className="border border-border rounded-lg bg-surface-raised p-md flex flex-col gap-md">
+          <div className="flex flex-wrap items-center justify-between gap-sm">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              HOW IS MY SHARE CALCULATED?
+            </span>
+            <div className="flex items-center gap-xs">
+              {(["CUSTOM", "EQUAL"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setSplitMode(mode)}
+                  className={
+                    splitMode === mode
+                      ? "px-sm py-xs rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
+                      : "px-sm py-xs rounded-sm bg-surface border border-border text-text-secondary font-label text-label-xs min-h-[44px]"
+                  }
+                >
+                  {mode === "CUSTOM" ? "Exact amount I owe" : "Equal split"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {splitMode === "CUSTOM" ? (
+            <label className="flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                TOTAL BILL PAID BY FRIEND (OPTIONAL)
+              </span>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  customMyShareRupees.trim()
+                    ? `Defaults to ₹${customMyShareRupees.trim()}`
+                    : "Optional full bill total"
+                }
+                aria-label="Total bill paid by friend"
+                value={amountRupees}
+                onChange={(e) => setAmountRupees(e.target.value)}
+                className="w-full bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] tabular-nums"
+              />
+            </label>
+          ) : (
+            <div className="flex flex-col gap-xs">
+              <span className="font-label text-label-xs uppercase text-text-secondary">
+                OTHER PARTICIPANTS (OPTIONAL FOR EQUAL SPLIT)
+              </span>
+              <div className="flex flex-wrap gap-xs">
+                {peopleList
+                  .filter((p) => p.id !== paidByPersonId)
+                  .map((person) => {
+                    const active = selectedParticipantIds.includes(person.id);
+                    return (
+                      <button
+                        key={person.id}
+                        type="button"
+                        onClick={() => toggleParticipant(person.id)}
+                        className={
+                          active
+                            ? "px-sm py-xs rounded bg-warning-tint text-on-warning-tint border border-warning font-label text-label-md min-h-[44px]"
+                            : "px-sm py-xs rounded bg-surface border border-border text-text-secondary hover:text-on-surface font-label text-label-md min-h-[44px]"
+                        }
+                      >
+                        {person.name}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {/* Inline Quick Add Person */}
+          <div className="flex items-center gap-xs">
+            <input
+              type="text"
+              placeholder="Quick add person (e.g. Naveen Kumar)"
+              aria-label="Quick add person"
+              value={newPersonName}
+              onChange={(e) => setNewPersonName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleQuickAddPerson();
+                }
+              }}
+              className="flex-1 bg-surface border border-border rounded px-md py-xs text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={addingPerson || !newPersonName.trim()}
+              onClick={() => void handleQuickAddPerson()}
+              className="min-h-[44px] px-md"
+            >
+              <span>{addingPerson ? "…" : "+ Add"}</span>
+            </Button>
+          </div>
+
+          <p className="font-body text-label-xs text-text-secondary">
+            No account balance reduced ·{" "}
+            {splitPreview
+              ? `${splitPreview.summary} under "You owe" in Settlements.`
+              : `Your share becomes an obligation under "You owe" in Settlements.`}
+          </p>
+        </div>
       ) : null}
 
       {/* Category Chips */}
@@ -815,25 +953,21 @@ function TransactionFormContent({
         </div>
       ) : null}
 
-      {/* Shared Expense Section (Expense only) */}
-      {type === "EXPENSE" ? (
+      {/* Shared Expense Split Section (I paid only) */}
+      {type === "EXPENSE" && !paidByOther ? (
         <div className="border border-border rounded-lg bg-surface-raised p-md flex flex-col gap-md">
           <button
             type="button"
             role="checkbox"
             aria-checked={isShared}
-            aria-label="Shared expense (split with people)"
-            onClick={() => {
-              const next = !isShared;
-              setIsShared(next);
-              if (!next) setPaidByOther(false);
-            }}
+            aria-label="Split with people"
+            onClick={() => setIsShared((prev) => !prev)}
             className="w-full flex items-center justify-between gap-md cursor-pointer min-h-[44px] text-left"
           >
             <div className="flex items-center gap-sm">
               <MaterialIcon name="group" size={18} className="text-warning" />
               <span className="font-body text-body-sm font-medium text-on-surface">
-                Shared expense (split with people)
+                Split with people
               </span>
             </div>
             <span
@@ -850,32 +984,6 @@ function TransactionFormContent({
 
           {isShared ? (
             <div className="flex flex-col gap-md pt-sm border-t border-border">
-              {/* Who Paid */}
-              <div className="grid grid-cols-2 gap-xs bg-surface border border-border rounded p-xs">
-                <button
-                  type="button"
-                  onClick={() => setPaidByOther(false)}
-                  className={
-                    !paidByOther
-                      ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[34px]"
-                      : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
-                  }
-                >
-                  I paid (from account)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaidByOther(true)}
-                  className={
-                    paidByOther
-                      ? "py-xs rounded-sm bg-surface-hover text-warning font-label text-label-xs font-semibold min-h-[34px]"
-                      : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
-                  }
-                >
-                  Someone else paid
-                </button>
-              </div>
-
               {/* Split Mode */}
               <div className="flex items-center justify-between gap-sm">
                 <span className="font-label text-label-xs uppercase text-text-secondary">
@@ -889,11 +997,11 @@ function TransactionFormContent({
                       onClick={() => setSplitMode(mode)}
                       className={
                         splitMode === mode
-                          ? "px-sm py-xs rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold"
-                          : "px-sm py-xs rounded-sm bg-surface border border-border text-text-secondary font-label text-label-xs"
+                          ? "px-sm py-xs rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
+                          : "px-sm py-xs rounded-sm bg-surface border border-border text-text-secondary font-label text-label-xs min-h-[44px]"
                       }
                     >
-                      {mode === "EQUAL" ? "Equal" : "Custom"}
+                      {mode === "EQUAL" ? "Equal split" : "Custom split"}
                     </button>
                   ))}
                 </div>
@@ -902,31 +1010,27 @@ function TransactionFormContent({
               {/* People Selection */}
               <div className="flex flex-col gap-xs">
                 <span className="font-label text-label-xs uppercase text-text-secondary">
-                  {paidByOther
-                    ? "OTHER PARTICIPANTS (OPTIONAL FOR EQUAL SPLIT)"
-                    : "PEOPLE INVOLVED"}
+                  PEOPLE INVOLVED
                 </span>
 
                 <div className="flex flex-wrap gap-xs">
-                  {peopleList
-                    .filter((p) => !paidByOther || p.id !== paidByPersonId)
-                    .map((person) => {
-                      const active = selectedParticipantIds.includes(person.id);
-                      return (
-                        <button
-                          key={person.id}
-                          type="button"
-                          onClick={() => toggleParticipant(person.id)}
-                          className={
-                            active
-                              ? "px-sm py-xs rounded bg-warning-tint text-on-warning-tint border border-warning font-label text-label-md"
-                              : "px-sm py-xs rounded bg-surface border border-border text-text-secondary hover:text-on-surface font-label text-label-md"
-                          }
-                        >
-                          {person.name}
-                        </button>
-                      );
-                    })}
+                  {peopleList.map((person) => {
+                    const active = selectedParticipantIds.includes(person.id);
+                    return (
+                      <button
+                        key={person.id}
+                        type="button"
+                        onClick={() => toggleParticipant(person.id)}
+                        className={
+                          active
+                            ? "px-sm py-xs rounded bg-warning-tint text-on-warning-tint border border-warning font-label text-label-md min-h-[44px]"
+                            : "px-sm py-xs rounded bg-surface border border-border text-text-secondary hover:text-on-surface font-label text-label-md min-h-[44px]"
+                        }
+                      >
+                        {person.name}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Inline Quick Add Person */}
@@ -934,6 +1038,7 @@ function TransactionFormContent({
                   <input
                     type="text"
                     placeholder="Quick add person (e.g. Naveen Kumar)"
+                    aria-label="Quick add person"
                     value={newPersonName}
                     onChange={(e) => setNewPersonName(e.target.value)}
                     onKeyDown={(e) => {
@@ -942,14 +1047,14 @@ function TransactionFormContent({
                         void handleQuickAddPerson();
                       }
                     }}
-                    className="flex-1 bg-surface border border-border rounded px-md py-xs text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[38px]"
+                    className="flex-1 bg-surface border border-border rounded px-md py-xs text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
                   />
                   <Button
                     type="button"
                     variant="secondary"
                     disabled={addingPerson || !newPersonName.trim()}
                     onClick={() => void handleQuickAddPerson()}
-                    className="min-h-[38px] px-md"
+                    className="min-h-[44px] px-md"
                   >
                     <span>{addingPerson ? "…" : "+ Add"}</span>
                   </Button>
@@ -966,48 +1071,70 @@ function TransactionFormContent({
                     <input
                       type="text"
                       inputMode="decimal"
-                      placeholder={paidByOther ? "Required" : "Auto"}
+                      placeholder="Auto"
+                      aria-label="My share (₹)"
                       value={customMyShareRupees}
                       onChange={(e) => setCustomMyShareRupees(e.target.value)}
-                      className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[38px] tabular-nums"
+                      className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] tabular-nums"
                     />
                   </label>
 
-                  {!paidByOther
-                    ? selectedParticipantIds.map((pid) => {
-                        const person = peopleList.find((p) => p.id === pid);
-                        if (!person) return null;
-                        return (
-                          <label
-                            key={pid}
-                            className="flex items-center justify-between gap-md"
-                          >
-                            <span className="font-body text-body-sm text-text-secondary">
-                              {person.name} (₹)
-                            </span>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              placeholder="0.00"
-                              value={customSharesRupees[pid] ?? ""}
-                              onChange={(e) =>
-                                setCustomSharesRupees((prev) => ({
-                                  ...prev,
-                                  [pid]: e.target.value,
-                                }))
-                              }
-                              className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[38px] tabular-nums"
-                            />
-                          </label>
-                        );
-                      })
-                    : null}
+                  {selectedParticipantIds.map((pid) => {
+                    const person = peopleList.find((p) => p.id === pid);
+                    if (!person) return null;
+                    return (
+                      <label
+                        key={pid}
+                        className="flex items-center justify-between gap-md"
+                      >
+                        <span className="font-body text-body-sm text-text-secondary">
+                          {person.name} owes (₹)
+                        </span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          aria-label={`${person.name} owes`}
+                          value={customSharesRupees[pid] ?? ""}
+                          onChange={(e) =>
+                            setCustomSharesRupees((prev) => ({
+                              ...prev,
+                              [pid]: e.target.value,
+                            }))
+                          }
+                          className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] tabular-nums"
+                        />
+                      </label>
+                    );
+                  })}
                 </div>
               ) : null}
 
+              {/* Equal Split Breakdown & Summary */}
               {splitPreview ? (
-                <div className="px-md py-sm rounded bg-surface border border-border font-mono text-mono-sm text-strong-accent tabular-nums">
-                  {splitPreview.summary}
+                <div className="rounded bg-surface border border-border p-md flex flex-col gap-xs">
+                  {splitMode === "EQUAL" && splitPreview.friendShares.length > 0 ? (
+                    <div className="flex flex-col gap-xs pb-xs border-b border-border">
+                      {splitPreview.friendShares.map((f) => (
+                        <div
+                          key={f.personId}
+                          className="flex items-center justify-between text-body-sm"
+                        >
+                          <span className="text-text-secondary">{f.name} owes</span>
+                          <span className="font-mono text-mono-sm text-on-surface tabular-nums">
+                            {formatInrFromPaise(f.amountPaise)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="flex flex-wrap items-center justify-between gap-xs font-mono text-mono-sm text-strong-accent tabular-nums">
+                    <span>My share: {formatInrFromPaise(splitPreview.mySharePaise)}</span>
+                    <span>
+                      Amount to collect:{" "}
+                      {formatInrFromPaise(splitPreview.othersSharePaise)}
+                    </span>
+                  </div>
                 </div>
               ) : null}
             </div>
