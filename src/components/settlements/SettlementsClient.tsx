@@ -198,11 +198,12 @@ export function SettlementsClient({
               onClick={() => setFilterTab("LAUNDRY")}
               className={
                 filterTab === "LAUNDRY"
-                  ? "px-md py-xs min-h-[44px] rounded-sm bg-surface-raised text-strong-accent font-label text-label-md"
-                  : "px-md py-xs min-h-[44px] rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
+                  ? "inline-flex items-center gap-xs px-md py-xs min-h-[44px] rounded-sm bg-surface-raised text-strong-accent font-label text-label-md"
+                  : "inline-flex items-center gap-xs px-md py-xs min-h-[44px] rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
               }
             >
-              Laundry ({summary.laundry.pendingCount})
+              <MaterialIcon name="local_laundry_service" size={16} />
+              <span>Laundry ({summary.laundry.pendingCount})</span>
             </button>
           </div>
 
@@ -355,7 +356,7 @@ export function SettlementsClient({
                           variant="primary"
                           onClick={() => openLaundrySettle(item)}
                         >
-                          <span>Mark as paid</span>
+                          <span>Mark as Paid</span>
                         </Button>
                       ) : null}
 

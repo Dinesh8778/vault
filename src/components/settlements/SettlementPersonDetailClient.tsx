@@ -142,7 +142,7 @@ export function SettlementPersonDetailClient({
                 )
               }
             >
-              <span>Mark as paid</span>
+              <span>Mark as Paid</span>
             </Button>
           ) : null}
           {detail.youOweRemainingPaise > 0 ? (

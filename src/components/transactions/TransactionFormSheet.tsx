@@ -15,6 +15,7 @@ import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
 import { splitAmountEquallyInPaise } from "@/services/shared";
 import type { TransactionDTO } from "@/services/transactions.service";
+import { LaundrySplitForm } from "./LaundrySplitSheet";
 
 export interface TransactionFormSheetProps {
   open: boolean;
@@ -99,6 +100,7 @@ function TransactionFormContent({
     )?.id ?? "";
 
   const [peopleList, setPeopleList] = useState<PersonDTO[]>([...initialPeople]);
+  const [laundryMode, setLaundryMode] = useState(false);
   const [type, setType] = useState<VaultTransactionType>(
     initialTransaction?.type ?? "EXPENSE"
   );
@@ -529,36 +531,112 @@ function TransactionFormContent({
     ? "Save income"
     : "Save transfer";
 
-  return (
-    <form onSubmit={handleFormSubmit} className="flex flex-col gap-lg" noValidate>
-      {/* Segmented Type Selector */}
+  function renderQuickAddTypeTabs() {
+    if (isEditing) {
+      return (
+        <div
+          role="tablist"
+          aria-label="Transaction type"
+          className="grid grid-cols-3 gap-xs bg-surface-raised border border-border rounded p-xs"
+        >
+          {(["EXPENSE", "INCOME", "TRANSFER"] as const).map((tab) => {
+            const active = type === tab;
+            const label =
+              tab === "EXPENSE" ? "Expense" : tab === "INCOME" ? "Income" : "Transfer";
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleTypeChange(tab)}
+                className={
+                  active
+                    ? "py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
+                    : "py-sm rounded-sm text-text-secondary hover:text-on-surface font-label text-label-xs min-h-[44px] transition-colors duration-state-change"
+                }
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    return (
       <div
         role="tablist"
         aria-label="Transaction type"
-        className="grid grid-cols-3 gap-xs bg-surface-raised border border-border rounded p-xs"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-xs bg-surface-raised border border-border rounded p-xs"
       >
-        {(["EXPENSE", "INCOME", "TRANSFER"] as const).map((tab) => {
-          const active = type === tab;
-          const label =
-            tab === "EXPENSE" ? "Expense" : tab === "INCOME" ? "Income" : "Transfer";
+        {(
+          [
+            { id: "EXPENSE", label: "Expense" },
+            { id: "INCOME", label: "Income" },
+            { id: "TRANSFER", label: "Transfer" },
+            { id: "LAUNDRY", label: "Laundry Split" },
+          ] as const
+        ).map((tab) => {
+          const active =
+            tab.id === "LAUNDRY" ? laundryMode : !laundryMode && type === tab.id;
           return (
             <button
-              key={tab}
+              key={tab.id}
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => handleTypeChange(tab)}
-              className={
+              onClick={() => {
+                if (tab.id === "LAUNDRY") {
+                  setLaundryMode(true);
+                  setError(null);
+                  setFeedback(null);
+                } else {
+                  setLaundryMode(false);
+                  handleTypeChange(tab.id);
+                }
+              }}
+              className={`inline-flex items-center justify-center gap-1 px-xs py-sm rounded-sm font-label text-label-xs min-h-[44px] whitespace-nowrap transition-colors duration-state-change ${
                 active
-                  ? "py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
-                  : "py-sm rounded-sm text-text-secondary hover:text-on-surface font-label text-label-xs min-h-[44px] transition-colors duration-state-change"
-              }
+                  ? "bg-primary text-on-primary font-semibold"
+                  : "text-text-secondary hover:text-on-surface"
+              }`}
             >
-              {label}
+              {tab.id === "LAUNDRY" ? (
+                <MaterialIcon name="local_laundry_service" size={14} />
+              ) : null}
+              <span>{tab.label}</span>
             </button>
           );
         })}
       </div>
+    );
+  }
+
+  if (!isEditing && laundryMode) {
+    return (
+      <div className="flex flex-col gap-lg">
+        {renderQuickAddTypeTabs()}
+        <LaundrySplitForm
+          accounts={accounts}
+          categories={categories}
+          initialPeople={peopleList}
+          onClose={onClose}
+          onSaved={onSaved}
+          onPersonCreated={(person) =>
+            setPeopleList((prev) =>
+              prev.some((p) => p.id === person.id) ? prev : [...prev, person]
+            )
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleFormSubmit} className="flex flex-col gap-lg" noValidate>
+      {/* Segmented Type Selector */}
+      {renderQuickAddTypeTabs()}
 
       {/* Large INR Amount Input */}
       <label className="flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-strong-accent">

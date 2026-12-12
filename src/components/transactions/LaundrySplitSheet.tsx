@@ -88,7 +88,7 @@ export function LaundrySplitSheet({
   );
 }
 
-function LaundrySplitForm({
+export function LaundrySplitForm({
   accounts,
   categories: initialCategories,
   initialPeople,
@@ -432,6 +432,26 @@ function LaundrySplitForm({
 
   return (
     <form onSubmit={handleFormSubmit} className="flex flex-col gap-md" noValidate>
+      {/* Dedicated Laundry Header Banner */}
+      <div className="bg-surface-raised border border-strong-accent/40 rounded-lg px-md py-md flex items-center gap-md">
+        <span className="w-[44px] h-[44px] shrink-0 rounded bg-strong-accent/15 border border-strong-accent/40 inline-flex items-center justify-center text-strong-accent">
+          <MaterialIcon name="local_laundry_service" size={22} />
+        </span>
+        <div className="flex flex-col gap-xs min-w-0 flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-xs">
+            <span className="font-label text-label-xs uppercase tracking-wider text-strong-accent">
+              LAUNDRY PAYMENT
+            </span>
+            <span className="font-label text-label-xs uppercase px-xs py-[2px] rounded bg-surface border border-border text-text-secondary">
+              I paid · Shared
+            </span>
+          </div>
+          <span className="font-title text-title-sm text-on-surface leading-snug">
+            Commercial Washing Machine
+          </span>
+        </div>
+      </div>
+
       {feedback ? (
         <div
           role="status"
@@ -704,23 +724,38 @@ function LaundrySplitForm({
         className="w-full bg-surface-raised border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
       />
 
-      {/* Accounting preview */}
-      {parsedTotalPaise !== null && selectedFriendIds.length > 0 ? (
-        <div className="px-md py-sm rounded bg-surface-raised border border-border flex flex-wrap items-center justify-between gap-xs text-body-sm">
-          <span className="text-text-secondary">
-            {paidAccountName} drops{" "}
-            <span className="font-mono text-on-surface tabular-nums">
-              {formatInrFromPaise(parsedTotalPaise)}
+      {/* Live Summary */}
+      <div className="rounded-lg bg-surface-raised border border-border p-md flex flex-col gap-xs">
+        <div className="grid grid-cols-3 gap-sm">
+          <div className="flex flex-col gap-xs">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              Total paid
             </span>
-          </span>
-          <span className="text-text-secondary">
-            Owed to you:{" "}
-            <span className="font-mono text-strong-accent tabular-nums">
+            <span className="font-mono text-mono-sm text-on-surface tabular-nums">
+              {formatInrFromPaise(parsedTotalPaise ?? 0n)}
+            </span>
+          </div>
+          <div className="flex flex-col gap-xs">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              My share
+            </span>
+            <span className="font-mono text-mono-sm text-negative tabular-nums">
+              {formatInrFromPaise(previewMySharePaise ?? 0n)}
+            </span>
+          </div>
+          <div className="flex flex-col gap-xs">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              To collect
+            </span>
+            <span className="font-mono text-mono-sm text-strong-accent tabular-nums">
               {formatInrFromPaise(previewOthersPaise)}
             </span>
-          </span>
+          </div>
         </div>
-      ) : null}
+        <span className="font-body text-label-xs text-text-secondary pt-xs border-t border-border">
+          Paid from {paidAccountName} · Only My share counts as personal spending
+        </span>
+      </div>
 
       {error ? (
         <p role="alert" className="font-body text-body-sm text-negative">
@@ -746,7 +781,7 @@ function LaundrySplitForm({
             onClick={() => void submitLaundry(true)}
             className="flex-1 min-h-[44px]"
           >
-            <span>Save &amp; add another</span>
+            <span>Save and Add Another</span>
           </Button>
           <Link
             href="/settlements?filter=laundry"
