@@ -13,11 +13,16 @@ import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
+import {
+  SettingsExcelSection,
+  type ExcelImportHistoryItem,
+} from "./SettingsExcelSection";
 
 export interface SettingsClientProps {
   initialAccounts: AccountWithBalanceDTO[];
   initialCategories: CategoryDTO[];
   initialPeople: PersonDTO[];
+  initialExcelImportHistory?: ExcelImportHistoryItem[];
   pendingMergeReviewCount: number;
   initialMonthlyReservePaise?: number;
   currentMonth: string;
@@ -28,6 +33,7 @@ export function SettingsClient({
   initialAccounts,
   initialCategories,
   initialPeople,
+  initialExcelImportHistory = [],
   pendingMergeReviewCount,
   initialMonthlyReservePaise = 0,
   currentMonth,
@@ -761,6 +767,12 @@ export function SettingsClient({
           </div>
         </section>
       </div>
+
+      <SettingsExcelSection
+        currentMonth={currentMonth}
+        initialHistory={initialExcelImportHistory}
+        onImported={() => void refreshAll()}
+      />
 
       {/* Category / Subcategory Modal */}
       <ResponsiveOverlay
