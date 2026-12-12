@@ -21,6 +21,8 @@ export interface AccountWithBalanceDTO {
   settlementReceivedPaise: number;
   settlementPaidPaise: number;
   adjustmentsPaise: number;
+  advancesGivenPaise: number;
+  advancesRepaidPaise: number;
   balancePaise: number;
   countsAsSpendable: boolean;
   transactionCount: number;
@@ -74,6 +76,8 @@ function toAccountDTO(
     settlementReceivedPaise: paiseToSafeNumber(breakdown.settlementReceivedPaise),
     settlementPaidPaise: paiseToSafeNumber(breakdown.settlementPaidPaise),
     adjustmentsPaise: paiseToSafeNumber(breakdown.adjustmentsPaise),
+    advancesGivenPaise: paiseToSafeNumber(breakdown.advancesGivenPaise),
+    advancesRepaidPaise: paiseToSafeNumber(breakdown.advancesRepaidPaise),
     balancePaise: paiseToSafeNumber(breakdown.balancePaise),
     countsAsSpendable: account.countsAsSpendable,
     transactionCount: breakdown.transactionCount,
@@ -92,41 +96,62 @@ export async function listAccountsWithBalances(options?: {
 }> {
   const includeInactive = options?.includeInactive ?? false;
 
-  const [accounts, transactions, settlements, adjustments] = await Promise.all([
-    prisma.account.findMany({
-      where: includeInactive ? undefined : { isActive: true },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    }),
-    prisma.transaction.findMany({
-      where: { isDeleted: false },
-      select: {
-        id: true,
-        type: true,
-        amountPaise: true,
-        accountId: true,
-        toAccountId: true,
-        occurredAt: true,
-        isDeleted: true,
-      },
-    }),
-    prisma.settlement.findMany({
-      select: {
-        id: true,
-        accountId: true,
-        direction: true,
-        amountPaise: true,
-        occurredAt: true,
-      },
-    }),
-    prisma.accountAdjustment.findMany({
-      select: {
-        id: true,
-        accountId: true,
-        amountPaise: true,
-        occurredAt: true,
-      },
-    }),
-  ]);
+  const [accounts, transactions, settlements, adjustments, advances, advanceRepayments] =
+    await Promise.all([
+      prisma.account.findMany({
+        where: includeInactive ? undefined : { isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      }),
+      prisma.transaction.findMany({
+        where: { isDeleted: false },
+        select: {
+          id: true,
+          type: true,
+          amountPaise: true,
+          accountId: true,
+          toAccountId: true,
+          occurredAt: true,
+          isDeleted: true,
+        },
+      }),
+      prisma.settlement.findMany({
+        select: {
+          id: true,
+          accountId: true,
+          direction: true,
+          amountPaise: true,
+          occurredAt: true,
+        },
+      }),
+      prisma.accountAdjustment.findMany({
+        select: {
+          id: true,
+          accountId: true,
+          amountPaise: true,
+          occurredAt: true,
+        },
+      }),
+      prisma.advance.findMany({
+        where: { isDeleted: false },
+        select: {
+          id: true,
+          accountId: true,
+          amountPaise: true,
+          occurredAt: true,
+          isDeleted: true,
+        },
+      }),
+      prisma.advanceRepayment.findMany({
+        where: { isDeleted: false },
+        select: {
+          id: true,
+          accountId: true,
+          amountPaise: true,
+          occurredAt: true,
+          isDeleted: true,
+        },
+      }),
+    ]);
 
   let totalBalance = 0n;
   const result = accounts.map((account) => {
@@ -134,7 +159,9 @@ export async function listAccountsWithBalances(options?: {
       account,
       transactions,
       settlements,
-      adjustments
+      adjustments,
+      advances,
+      advanceRepayments
     );
     if (account.isActive) {
       totalBalance += breakdown.balancePaise;
@@ -212,48 +239,71 @@ export async function updateAccount(
     },
   });
 
-  const [transactions, settlements, adjustments] = await Promise.all([
-    prisma.transaction.findMany({
-      where: {
-        isDeleted: false,
-        OR: [{ accountId: id }, { toAccountId: id }],
-      },
-      select: {
-        id: true,
-        type: true,
-        amountPaise: true,
-        accountId: true,
-        toAccountId: true,
-        occurredAt: true,
-        isDeleted: true,
-      },
-    }),
-    prisma.settlement.findMany({
-      where: { accountId: id },
-      select: {
-        id: true,
-        accountId: true,
-        direction: true,
-        amountPaise: true,
-        occurredAt: true,
-      },
-    }),
-    prisma.accountAdjustment.findMany({
-      where: { accountId: id },
-      select: {
-        id: true,
-        accountId: true,
-        amountPaise: true,
-        occurredAt: true,
-      },
-    }),
-  ]);
+  const [transactions, settlements, adjustments, advances, advanceRepayments] =
+    await Promise.all([
+      prisma.transaction.findMany({
+        where: {
+          isDeleted: false,
+          OR: [{ accountId: id }, { toAccountId: id }],
+        },
+        select: {
+          id: true,
+          type: true,
+          amountPaise: true,
+          accountId: true,
+          toAccountId: true,
+          occurredAt: true,
+          isDeleted: true,
+        },
+      }),
+      prisma.settlement.findMany({
+        where: { accountId: id },
+        select: {
+          id: true,
+          accountId: true,
+          direction: true,
+          amountPaise: true,
+          occurredAt: true,
+        },
+      }),
+      prisma.accountAdjustment.findMany({
+        where: { accountId: id },
+        select: {
+          id: true,
+          accountId: true,
+          amountPaise: true,
+          occurredAt: true,
+        },
+      }),
+      prisma.advance.findMany({
+        where: { accountId: id, isDeleted: false },
+        select: {
+          id: true,
+          accountId: true,
+          amountPaise: true,
+          occurredAt: true,
+          isDeleted: true,
+        },
+      }),
+      prisma.advanceRepayment.findMany({
+        where: { accountId: id, isDeleted: false },
+        select: {
+          id: true,
+          accountId: true,
+          amountPaise: true,
+          occurredAt: true,
+          isDeleted: true,
+        },
+      }),
+    ]);
 
   const breakdown = computeAccountBalanceBreakdown(
     updated,
     transactions,
     settlements,
-    adjustments
+    adjustments,
+    advances,
+    advanceRepayments
   );
   return toAccountDTO(updated, breakdown);
 }
@@ -264,15 +314,24 @@ export async function deleteAccount(id: string): Promise<{ deleted: true; id: st
     throw new ServiceError(404, "ACCOUNT_NOT_FOUND", "Account not found.");
   }
 
-  const [txCount, settlementCount, adjustmentCount] = await Promise.all([
-    prisma.transaction.count({
-      where: { OR: [{ accountId: id }, { toAccountId: id }] },
-    }),
-    prisma.settlement.count({ where: { accountId: id } }),
-    prisma.accountAdjustment.count({ where: { accountId: id } }),
-  ]);
+  const [txCount, settlementCount, adjustmentCount, advanceCount, advanceRepaymentCount] =
+    await Promise.all([
+      prisma.transaction.count({
+        where: { OR: [{ accountId: id }, { toAccountId: id }] },
+      }),
+      prisma.settlement.count({ where: { accountId: id } }),
+      prisma.accountAdjustment.count({ where: { accountId: id } }),
+      prisma.advance.count({ where: { accountId: id, isDeleted: false } }),
+      prisma.advanceRepayment.count({ where: { accountId: id, isDeleted: false } }),
+    ]);
 
-  if (txCount > 0 || settlementCount > 0 || adjustmentCount > 0) {
+  if (
+    txCount > 0 ||
+    settlementCount > 0 ||
+    adjustmentCount > 0 ||
+    advanceCount > 0 ||
+    advanceRepaymentCount > 0
+  ) {
     throw new ServiceError(
       409,
       "ACCOUNT_HAS_HISTORY",

@@ -9,11 +9,16 @@ import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { formatDateFull, formatMonthLong, formatMonthShort } from "@/lib/date";
 import { formatInrFromPaise } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
+import type { AdvancesSummaryDTO } from "@/services/advances.service";
 import type { PersonDTO } from "@/services/people.service";
 import type {
   PersonSettlementSummaryDTO,
   SettlementsSummaryDTO,
 } from "@/services/settlements.service";
+import {
+  AdvanceFormModal,
+  type AdvanceSavedResult,
+} from "./AdvanceFormModal";
 import {
   SettlementFormSheet,
   type SettlementSavedResult,
@@ -21,6 +26,7 @@ import {
 
 export interface SettlementsClientProps {
   initialSummary: SettlementsSummaryDTO;
+  initialAdvancesSummary: AdvancesSummaryDTO;
   initialPeople: PersonDTO[];
   initialAccounts: AccountWithBalanceDTO[];
   currentMonth: string;
@@ -29,12 +35,16 @@ export interface SettlementsClientProps {
 
 export function SettlementsClient({
   initialSummary,
+  initialAdvancesSummary,
   initialPeople,
   initialAccounts,
   currentMonth,
   ownerInitials,
 }: SettlementsClientProps) {
   const [summary, setSummary] = useState<SettlementsSummaryDTO>(initialSummary);
+  const [advancesSummary, setAdvancesSummary] = useState<AdvancesSummaryDTO>(
+    initialAdvancesSummary
+  );
   const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
   const [accounts, setAccounts] = useState<AccountWithBalanceDTO[]>(initialAccounts);
   const [filterTab, setFilterTab] = useState<"PENDING" | "SETTLED">("PENDING");
@@ -45,16 +55,28 @@ export function SettlementsClient({
     "RECEIVED"
   );
   const [presetAmountPaise, setPresetAmountPaise] = useState<number | undefined>();
+
+  const [advanceModalOpen, setAdvanceModalOpen] = useState(false);
+  const [advanceModalMode, setAdvanceModalMode] = useState<
+    "MONEY_GIVEN" | "REPAYMENT_RECEIVED"
+  >("MONEY_GIVEN");
+  const [advancePersonId, setAdvancePersonId] = useState<string | undefined>();
+
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   async function refreshData() {
-    const [sumRes, pplRes, accRes] = await Promise.all([
+    const [sumRes, advRes, pplRes, accRes] = await Promise.all([
       fetch("/api/settlements"),
+      fetch("/api/advances"),
       fetch("/api/people"),
       fetch("/api/accounts"),
     ]);
     if (sumRes.ok) {
       setSummary((await sumRes.json()) as SettlementsSummaryDTO);
+    }
+    if (advRes.ok) {
+      setAdvancesSummary((await advRes.json()) as AdvancesSummaryDTO);
     }
     if (pplRes.ok) {
       const json = (await pplRes.json()) as { people?: PersonDTO[] };
@@ -63,6 +85,68 @@ export function SettlementsClient({
     if (accRes.ok) {
       const json = (await accRes.json()) as { accounts?: AccountWithBalanceDTO[] };
       if (json.accounts) setAccounts(json.accounts);
+    }
+  }
+
+  function openNewAdvance(
+    mode: "MONEY_GIVEN" | "REPAYMENT_RECEIVED" = "MONEY_GIVEN",
+    targetPersonId?: string
+  ) {
+    setErrorMessage(null);
+    setAdvanceModalMode(mode);
+    setAdvancePersonId(targetPersonId);
+    setAdvanceModalOpen(true);
+  }
+
+  function handleAdvanceSaved(result: AdvanceSavedResult) {
+    void refreshData();
+    setErrorMessage(null);
+    if (result.kind === "ADVANCE_GIVEN") {
+      setStatusMessage(
+        `Advance given: ${formatInrFromPaise(result.amountPaise)} paid from ${
+          result.accountName
+        } to ${result.personName}. Excluded from expenses.`
+      );
+    } else {
+      const remText =
+        result.remainingPendingPaise > 0
+          ? `Remaining advance balance: ${formatInrFromPaise(
+              result.remainingPendingPaise
+            )}.`
+          : `Advance settled (₹0.00 remaining).`;
+      setStatusMessage(
+        `Advance repayment: ${formatInrFromPaise(result.amountPaise)} received into ${
+          result.accountName
+        } from ${result.personName}. ${remText}`
+      );
+    }
+  }
+
+  async function handleUndoAdvance(id: string) {
+    setErrorMessage(null);
+    const res = await fetch(`/api/advances/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setStatusMessage("Advance undone and account balance restored.");
+      await refreshData();
+    } else {
+      const json = (await res.json()) as { error?: { message?: string } };
+      setErrorMessage(json.error?.message ?? "Could not undo advance.");
+    }
+  }
+
+  async function handleUndoAdvanceRepayment(id: string) {
+    setErrorMessage(null);
+    const res = await fetch(`/api/advances/repayments/${id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setStatusMessage(
+        "Advance repayment undone, pending balance restored, and receiving account updated."
+      );
+      await refreshData();
+    } else {
+      const json = (await res.json()) as { error?: { message?: string } };
+      setErrorMessage(json.error?.message ?? "Could not undo advance repayment.");
     }
   }
 
@@ -134,6 +218,15 @@ export function SettlementsClient({
 
   const visibleOwedToMe = filterList(summary.owedToMe);
   const visibleYouOwe = filterList(summary.youOwe);
+  const visibleAdvances =
+    filterTab === "PENDING"
+      ? advancesSummary.advances.filter((a) => a.remainingPaise > 0)
+      : advancesSummary.advances.filter((a) => a.remainingPaise === 0);
+
+  const combinedPendingCount =
+    summary.pendingCount + advancesSummary.pendingPeopleCount;
+  const combinedNetReceivablePaise =
+    summary.netReceivablePaise + advancesSummary.totalAdvancesOwedPaise;
 
   return (
     <VaultShell
@@ -151,9 +244,9 @@ export function SettlementsClient({
             Settlements
           </h1>
           <p className="font-body text-body-sm text-text-secondary">
-            Calm tracking for shared expenses. Net receivable:{" "}
+            Shared expense balances and advances. Net receivable:{" "}
             <span className="font-mono text-on-surface tabular-nums">
-              {formatInrFromPaise(summary.netReceivablePaise, {
+              {formatInrFromPaise(combinedNetReceivablePaise, {
                 showPositiveSign: true,
               })}
             </span>
@@ -177,7 +270,7 @@ export function SettlementsClient({
                   : "px-md py-xs min-h-[44px] rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
               }
             >
-              Pending ({summary.pendingCount})
+              Pending ({combinedPendingCount})
             </button>
             <button
               type="button"
@@ -194,11 +287,37 @@ export function SettlementsClient({
             </button>
           </div>
 
+          <Button
+            variant="secondary"
+            onClick={() => openNewAdvance("MONEY_GIVEN")}
+          >
+            <span>+ Add amount owed</span>
+          </Button>
+
           <Button variant="primary" leadingIcon="add" onClick={openNewSettlement}>
             <span>Add settlement</span>
           </Button>
         </div>
       </div>
+
+      {errorMessage ? (
+        <div
+          role="alert"
+          className="bg-surface border border-negative/50 rounded-lg px-lg py-md flex items-center justify-between gap-md"
+        >
+          <span className="font-body text-body-sm text-negative">
+            {errorMessage}
+          </span>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            aria-label="Dismiss error"
+            className="inline-flex items-center justify-center w-[44px] h-[44px] text-text-secondary hover:text-on-surface"
+          >
+            <MaterialIcon name="close" size={18} />
+          </button>
+        </div>
+      ) : null}
 
       {statusMessage ? (
         <div
@@ -221,12 +340,15 @@ export function SettlementsClient({
 
       {/* Asymmetric 7/5 Split: YOU ARE OWED (left) & YOU OWE (right) */}
       <div className="grid grid-cols-12 gap-xl items-start">
-        {/* YOU ARE OWED */}
-        <section className="col-span-12 lg:col-span-7 bg-surface border border-border rounded-lg overflow-hidden">
+        {/* YOU ARE OWED (Shared expense balances) */}
+        <section
+          aria-label="Shared expense balances owed to you"
+          className="col-span-12 lg:col-span-7 bg-surface border border-border rounded-lg overflow-hidden"
+        >
           <div className="px-xl py-lg border-b border-border flex items-center justify-between">
             <div className="flex flex-col gap-xs">
               <span className="font-label text-label-xs uppercase text-text-secondary">
-                YOU ARE OWED
+                SHARED EXPENSE BALANCES · YOU ARE OWED
               </span>
               <span className="font-mono text-headline-md text-strong-accent tabular-nums">
                 {formatInrFromPaise(summary.totalToCollectPaise)}
@@ -241,8 +363,8 @@ export function SettlementsClient({
             <div className="p-xl">
               <p className="font-body text-body-sm text-text-secondary">
                 {filterTab === "PENDING"
-                  ? "No pending amounts owed to you."
-                  : "No settled people yet."}
+                  ? "No pending shared expense balances owed to you."
+                  : "No settled shared expense people yet."}
               </p>
             </div>
           ) : (
@@ -253,19 +375,27 @@ export function SettlementsClient({
                   className="p-lg md:p-xl flex flex-wrap items-center justify-between gap-md"
                 >
                   <div className="flex flex-col gap-xs min-w-0">
-                    <div className="flex items-center gap-sm">
+                    <div className="flex flex-wrap items-center gap-sm">
                       <Link
                         href={`/settlements/${item.personId}`}
                         className="inline-flex items-center min-w-[44px] min-h-[44px] font-title text-title-md text-on-surface hover:text-strong-accent"
                       >
                         {item.name}
                       </Link>
+                      <Badge variant="neutral">Shared expense</Badge>
                       <StatusBadge status={item.status} />
                     </div>
                     <span className="font-body text-body-sm text-text-secondary">
                       {item.latestSummary ?? "Shared expense"} · {item.shareCount}{" "}
                       {item.shareCount === 1 ? "share" : "shares"}
                     </span>
+                    <div className="flex flex-wrap gap-md font-mono text-mono-xs text-text-secondary tabular-nums">
+                      <span>Original: {formatInrFromPaise(item.totalOwedPaise)}</span>
+                      <span>Paid: {formatInrFromPaise(item.totalSettledPaise)}</span>
+                      <span className="text-on-surface">
+                        Remaining: {formatInrFromPaise(item.remainingPaise)}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-md ml-auto">
@@ -376,6 +506,149 @@ export function SettlementsClient({
         </section>
       </div>
 
+      {/* Advances / Money Given Section (clearly separated from shared expenses) */}
+      <section
+        aria-label="Advances and money given"
+        className="bg-surface border border-border rounded-lg overflow-hidden"
+      >
+        <div className="px-xl py-lg border-b border-border flex flex-wrap items-center justify-between gap-md">
+          <div className="flex flex-col gap-xs">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              ADVANCES / MONEY GIVEN (EXCLUDED FROM EXPENSES &amp; INCOME)
+            </span>
+            <span className="font-mono text-headline-md text-strong-accent tabular-nums">
+              {formatInrFromPaise(advancesSummary.totalAdvancesOwedPaise)}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-sm">
+            <Button
+              variant="secondary"
+              onClick={() => openNewAdvance("MONEY_GIVEN")}
+            >
+              <span>Money given</span>
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => openNewAdvance("REPAYMENT_RECEIVED")}
+            >
+              <span>Repayment received</span>
+            </Button>
+          </div>
+        </div>
+
+        {visibleAdvances.length === 0 ? (
+          <div className="p-xl">
+            <p className="font-body text-body-sm text-text-secondary">
+              {filterTab === "PENDING"
+                ? "No pending advances or money given."
+                : "No settled advances yet."}
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {visibleAdvances.map((adv) => (
+              <div
+                key={adv.id}
+                className="p-lg md:p-xl flex flex-wrap items-center justify-between gap-md"
+              >
+                <div className="flex flex-col gap-xs min-w-0">
+                  <div className="flex flex-wrap items-center gap-sm">
+                    <span className="font-title text-title-md text-on-surface">
+                      {adv.personName}
+                    </span>
+                    <Badge variant="info">Advance</Badge>
+                    <StatusBadge status={adv.status} />
+                  </div>
+                  <span className="font-body text-body-sm text-text-secondary">
+                    Advance given · {formatDateFull(adv.occurredAt)} · Paid from{" "}
+                    {adv.accountName}
+                    {adv.note ? ` · ${adv.note}` : ""}
+                  </span>
+                  <div className="flex flex-wrap gap-md font-mono text-mono-xs text-text-secondary tabular-nums">
+                    <span>Original: {formatInrFromPaise(adv.amountPaise)}</span>
+                    <span>Paid: {formatInrFromPaise(adv.repaidPaise)}</span>
+                    <span className="text-on-surface">
+                      Remaining: {formatInrFromPaise(adv.remainingPaise)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-sm ml-auto">
+                  {adv.remainingPaise > 0 ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        openNewAdvance("REPAYMENT_RECEIVED", adv.personId)
+                      }
+                    >
+                      <span>Repayment received</span>
+                    </Button>
+                  ) : null}
+                  {adv.canUndo ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleUndoAdvance(adv.id)}
+                      className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-text-secondary hover:text-negative"
+                    >
+                      Undo
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Advance Repayments History */}
+      {advancesSummary.recentRepayments.length > 0 ? (
+        <section className="flex flex-col gap-sm">
+          <span className="font-label text-label-xs uppercase text-text-secondary">
+            RECENT ADVANCE REPAYMENTS (EXCLUDED FROM INCOME)
+          </span>
+          <div className="bg-surface border border-border rounded-lg divide-y divide-border">
+            {advancesSummary.recentRepayments.map((rep) => (
+              <div
+                key={rep.id}
+                className="p-md md:px-xl flex flex-wrap items-center justify-between gap-md"
+              >
+                <div className="flex flex-col gap-xs">
+                  <div className="flex flex-wrap items-center gap-sm">
+                    <span className="font-body text-body-md font-medium text-on-surface">
+                      {rep.personName}
+                    </span>
+                    <Badge variant="success">Advance repayment</Badge>
+                    <Badge variant="neutral">
+                      {rep.paymentMethod === "CASH" ? "Cash" : "UPI"}
+                    </Badge>
+                  </div>
+                  <span className="font-body text-body-sm text-text-secondary">
+                    {formatDateFull(rep.occurredAt)} · Received into {rep.accountName}
+                    {rep.overpaymentPaise > 0
+                      ? ` · Overpayment: ${formatInrFromPaise(rep.overpaymentPaise)}`
+                      : ""}
+                    {rep.note ? ` · ${rep.note}` : ""}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-md">
+                  <span className="font-mono text-mono-md text-strong-accent tabular-nums">
+                    +{formatInrFromPaise(rep.amountPaise)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleUndoAdvanceRepayment(rep.id)}
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-text-secondary hover:text-negative"
+                  >
+                    Undo
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {/* Recent Settlement History */}
       {summary.recentSettlements.length > 0 ? (
         <section className="flex flex-col gap-sm">
@@ -442,6 +715,18 @@ export function SettlementsClient({
         defaultAmountPaise={presetAmountPaise}
         onPersonCreated={handlePersonCreated}
         onSaved={handleSettlementSaved}
+      />
+
+      <AdvanceFormModal
+        open={advanceModalOpen}
+        onClose={() => setAdvanceModalOpen(false)}
+        people={people}
+        accounts={accounts}
+        advancesByPerson={advancesSummary.advancesByPerson}
+        defaultMode={advanceModalMode}
+        defaultPersonId={advancePersonId}
+        onPersonCreated={handlePersonCreated}
+        onSaved={handleAdvanceSaved}
       />
     </VaultShell>
   );

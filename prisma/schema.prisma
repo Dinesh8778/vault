@@ -38,6 +38,11 @@ enum SettlementDirection {
   PAID
 }
 
+enum AdvancePaymentMethod {
+  CASH
+  UPI
+}
+
 enum ImportReviewStatus {
   PENDING
   RESOLVED
@@ -67,6 +72,8 @@ model Account {
   incomingTransfers Transaction[]       @relation("TransferTargetTransactions")
   settlements       Settlement[]
   adjustments       AccountAdjustment[]
+  advances          Advance[]
+  advanceRepayments AdvanceRepayment[]
 
   @@index([isActive, sortOrder])
 }
@@ -227,9 +234,11 @@ model Person {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  shares           TransactionShare[]
-  settlements      Settlement[]
-  paidTransactions Transaction[]      @relation("PaidByPersonTransactions")
+  shares            TransactionShare[]
+  settlements       Settlement[]
+  paidTransactions  Transaction[]      @relation("PaidByPersonTransactions")
+  advances          Advance[]
+  advanceRepayments AdvanceRepayment[]
 
   @@index([isActive, name])
 }
@@ -283,4 +292,60 @@ model SettlementAllocation {
   @@unique([settlementId, shareId])
   @@index([shareId])
   @@index([settlementId])
+}
+
+model Advance {
+  id          String    @id @default(cuid())
+  personId    String
+  accountId   String
+  amountPaise BigInt    @db.BigInt
+  occurredAt  DateTime
+  note        String?
+  isDeleted   Boolean   @default(false)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  person      Person              @relation(fields: [personId], references: [id], onDelete: Restrict)
+  account     Account             @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  allocations AdvanceAllocation[]
+
+  @@index([personId, isDeleted, occurredAt(sort: Desc)])
+  @@index([accountId, isDeleted, occurredAt(sort: Desc)])
+}
+
+model AdvanceRepayment {
+  id            String               @id @default(cuid())
+  personId      String
+  accountId     String
+  paymentMethod AdvancePaymentMethod
+  amountPaise   BigInt               @db.BigInt
+  occurredAt    DateTime
+  note          String?
+  isDeleted     Boolean              @default(false)
+  deletedAt     DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  person      Person              @relation(fields: [personId], references: [id], onDelete: Restrict)
+  account     Account             @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  allocations AdvanceAllocation[]
+
+  @@index([personId, isDeleted, occurredAt(sort: Desc)])
+  @@index([accountId, isDeleted, occurredAt(sort: Desc)])
+}
+
+model AdvanceAllocation {
+  id          String   @id @default(cuid())
+  repaymentId String
+  advanceId   String
+  amountPaise BigInt   @db.BigInt
+  createdAt   DateTime @default(now())
+
+  repayment AdvanceRepayment @relation(fields: [repaymentId], references: [id], onDelete: Cascade)
+  advance   Advance          @relation(fields: [advanceId], references: [id], onDelete: Cascade)
+
+  @@unique([repaymentId, advanceId])
+  @@index([advanceId])
+  @@index([repaymentId])
 }

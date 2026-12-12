@@ -34,6 +34,14 @@ export interface BalanceAdjustmentRecord {
   occurredAt: Date;
 }
 
+export interface BalanceAdvanceRecord {
+  id: string;
+  accountId: string;
+  amountPaise: bigint;
+  occurredAt: Date;
+  isDeleted?: boolean;
+}
+
 export interface AccountBalanceBreakdown {
   accountId: string;
   openingBalancePaise: bigint;
@@ -44,6 +52,8 @@ export interface AccountBalanceBreakdown {
   settlementReceivedPaise: bigint;
   settlementPaidPaise: bigint;
   adjustmentsPaise: bigint;
+  advancesGivenPaise: bigint;
+  advancesRepaidPaise: bigint;
   balancePaise: bigint;
   transactionCount: number;
 }
@@ -92,7 +102,9 @@ export function computeAccountBalanceBreakdown(
   account: BalanceAccountRecord,
   transactions: ReadonlyArray<BalanceTransactionRecord>,
   settlements: ReadonlyArray<BalanceSettlementRecord> = [],
-  adjustments: ReadonlyArray<BalanceAdjustmentRecord> = []
+  adjustments: ReadonlyArray<BalanceAdjustmentRecord> = [],
+  advances: ReadonlyArray<BalanceAdvanceRecord> = [],
+  advanceRepayments: ReadonlyArray<BalanceAdvanceRecord> = []
 ): AccountBalanceBreakdown {
   let incomePaise = 0n;
   let expensePaise = 0n;
@@ -101,6 +113,8 @@ export function computeAccountBalanceBreakdown(
   let settlementReceivedPaise = 0n;
   let settlementPaidPaise = 0n;
   let adjustmentsPaise = 0n;
+  let advancesGivenPaise = 0n;
+  let advancesRepaidPaise = 0n;
   let transactionCount = 0;
 
   for (const tx of transactions) {
@@ -140,6 +154,16 @@ export function computeAccountBalanceBreakdown(
     adjustmentsPaise += adj.amountPaise;
   }
 
+  for (const adv of advances) {
+    if (adv.isDeleted || adv.accountId !== account.id) continue;
+    advancesGivenPaise += adv.amountPaise;
+  }
+
+  for (const rep of advanceRepayments) {
+    if (rep.isDeleted || rep.accountId !== account.id) continue;
+    advancesRepaidPaise += rep.amountPaise;
+  }
+
   const balancePaise =
     account.openingBalancePaise +
     incomePaise -
@@ -148,7 +172,9 @@ export function computeAccountBalanceBreakdown(
     transferOutPaise +
     settlementReceivedPaise -
     settlementPaidPaise +
-    adjustmentsPaise;
+    adjustmentsPaise -
+    advancesGivenPaise +
+    advancesRepaidPaise;
 
   return {
     accountId: account.id,
@@ -160,6 +186,8 @@ export function computeAccountBalanceBreakdown(
     settlementReceivedPaise,
     settlementPaidPaise,
     adjustmentsPaise,
+    advancesGivenPaise,
+    advancesRepaidPaise,
     balancePaise,
     transactionCount,
   };

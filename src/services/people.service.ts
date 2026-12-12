@@ -111,13 +111,22 @@ export async function deletePerson(id: string): Promise<{ deleted: true; id: str
     throw new ServiceError(404, "PERSON_NOT_FOUND", "Person not found.");
   }
 
-  const [shareCount, paidTxCount, settlementCount] = await Promise.all([
-    prisma.transactionShare.count({ where: { personId: id } }),
-    prisma.transaction.count({ where: { paidByPersonId: id } }),
-    prisma.settlement.count({ where: { personId: id } }),
-  ]);
+  const [shareCount, paidTxCount, settlementCount, advanceCount, repaymentCount] =
+    await Promise.all([
+      prisma.transactionShare.count({ where: { personId: id } }),
+      prisma.transaction.count({ where: { paidByPersonId: id } }),
+      prisma.settlement.count({ where: { personId: id } }),
+      prisma.advance.count({ where: { personId: id, isDeleted: false } }),
+      prisma.advanceRepayment.count({ where: { personId: id, isDeleted: false } }),
+    ]);
 
-  if (shareCount > 0 || paidTxCount > 0 || settlementCount > 0) {
+  if (
+    shareCount > 0 ||
+    paidTxCount > 0 ||
+    settlementCount > 0 ||
+    advanceCount > 0 ||
+    repaymentCount > 0
+  ) {
     throw new ServiceError(
       409,
       "PERSON_HAS_HISTORY",

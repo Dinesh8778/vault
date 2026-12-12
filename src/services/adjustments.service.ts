@@ -154,34 +154,47 @@ export async function getAccountHistory(
     throw new ServiceError(404, "ACCOUNT_NOT_FOUND", "Account not found.");
   }
 
-  const [transactions, settlements, adjustments] = await Promise.all([
-    prisma.transaction.findMany({
-      where: {
-        isDeleted: false,
-        OR: [{ accountId }, { toAccountId: accountId }],
-      },
-      orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
-      take: 200,
-      include: {
-        account: { select: { name: true } },
-        toAccount: { select: { name: true } },
-        category: { select: { name: true } },
-        subcategory: { select: { name: true } },
-      },
-    }),
-    prisma.settlement.findMany({
-      where: { accountId },
-      orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
-      take: 100,
-      include: { person: { select: { id: true, name: true } } },
-    }),
-    prisma.accountAdjustment.findMany({
-      where: { accountId },
-      orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
-      take: 100,
-      include: { account: { select: { name: true } } },
-    }),
-  ]);
+  const [transactions, settlements, adjustments, advances, advanceRepayments] =
+    await Promise.all([
+      prisma.transaction.findMany({
+        where: {
+          isDeleted: false,
+          OR: [{ accountId }, { toAccountId: accountId }],
+        },
+        orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+        take: 200,
+        include: {
+          account: { select: { name: true } },
+          toAccount: { select: { name: true } },
+          category: { select: { name: true } },
+          subcategory: { select: { name: true } },
+        },
+      }),
+      prisma.settlement.findMany({
+        where: { accountId },
+        orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+        take: 100,
+        include: { person: { select: { id: true, name: true } } },
+      }),
+      prisma.accountAdjustment.findMany({
+        where: { accountId },
+        orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+        take: 100,
+        include: { account: { select: { name: true } } },
+      }),
+      prisma.advance.findMany({
+        where: { accountId, isDeleted: false },
+        orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+        take: 100,
+        include: { person: { select: { id: true, name: true } } },
+      }),
+      prisma.advanceRepayment.findMany({
+        where: { accountId, isDeleted: false },
+        orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+        take: 100,
+        include: { person: { select: { id: true, name: true } } },
+      }),
+    ]);
 
   const adjustmentDTOs: AccountAdjustmentDTO[] = adjustments.map((r) => ({
     id: r.id,
@@ -244,6 +257,34 @@ export async function getAccountHistory(
       note: s.note,
       transactionId: null,
       settlementPersonId: s.personId,
+    });
+  }
+
+  for (const adv of advances) {
+    history.push({
+      id: `adv_${adv.id}`,
+      entryKind: "SETTLEMENT",
+      occurredAt: adv.occurredAt.toISOString(),
+      signedAmountPaise: paiseToSafeNumber(-adv.amountPaise),
+      label: `Advance given · ${adv.person.name}`,
+      subtitle: "Money given",
+      note: adv.note,
+      transactionId: null,
+      settlementPersonId: adv.personId,
+    });
+  }
+
+  for (const rep of advanceRepayments) {
+    history.push({
+      id: `rep_${rep.id}`,
+      entryKind: "SETTLEMENT",
+      occurredAt: rep.occurredAt.toISOString(),
+      signedAmountPaise: paiseToSafeNumber(rep.amountPaise),
+      label: `Advance repayment · ${rep.person.name}`,
+      subtitle: rep.paymentMethod === "CASH" ? "Cash" : "UPI",
+      note: rep.note,
+      transactionId: null,
+      settlementPersonId: rep.personId,
     });
   }
 
