@@ -42,15 +42,11 @@ export async function createPerson(input: CreatePersonInput): Promise<PersonDTO>
   });
   if (existing) {
     if (!existing.isActive) {
-      const reactivated = await prisma.person.update({
-        where: { id: existing.id },
-        data: {
-          isActive: true,
-          phone: input.phone ?? existing.phone,
-          notes: input.notes ?? existing.notes,
-        },
-      });
-      return toPersonDTO(reactivated);
+      throw new ServiceError(
+        409,
+        "PERSON_ARCHIVED",
+        `Person "${existing.name}" is archived. Restore them from Settings instead.`
+      );
     }
     throw new ServiceError(
       409,

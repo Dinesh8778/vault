@@ -105,6 +105,28 @@ export function SettlementsClient({
     }
   }
 
+  const pendingByPerson: Record<string, { receivedPaise: number; paidPaise: number }> = {};
+  for (const item of summary.owedToMe) {
+    pendingByPerson[item.personId] = {
+      receivedPaise: item.remainingPaise,
+      paidPaise: pendingByPerson[item.personId]?.paidPaise ?? 0,
+    };
+  }
+  for (const item of summary.youOwe) {
+    pendingByPerson[item.personId] = {
+      receivedPaise: pendingByPerson[item.personId]?.receivedPaise ?? 0,
+      paidPaise: item.remainingPaise,
+    };
+  }
+
+  function handlePersonCreated(person: PersonDTO) {
+    setPeople((prev) =>
+      [...prev.filter((p) => p.id !== person.id), person].sort((a, b) =>
+        a.name.localeCompare(b.name)
+      )
+    );
+  }
+
   const filterList = (list: ReadonlyArray<PersonSettlementSummaryDTO>) =>
     filterTab === "PENDING"
       ? list.filter((p) => p.remainingPaise > 0)
@@ -414,9 +436,11 @@ export function SettlementsClient({
         onClose={() => setSheetOpen(false)}
         people={people}
         accounts={accounts}
+        pendingByPerson={pendingByPerson}
         defaultPersonId={presetPersonId}
         defaultDirection={presetDirection}
         defaultAmountPaise={presetAmountPaise}
+        onPersonCreated={handlePersonCreated}
         onSaved={handleSettlementSaved}
       />
     </VaultShell>

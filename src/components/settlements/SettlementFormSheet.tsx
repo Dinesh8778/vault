@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { InputField } from "@/components/ui/InputField";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
@@ -12,6 +12,13 @@ import {
   isCashSettlementAccount,
   isUpiCapableAccount,
 } from "@/services/shared";
+
+const ADD_NEW_PERSON_VALUE = "__add_new__";
+
+export interface PersonPendingBalance {
+  receivedPaise: number;
+  paidPaise: number;
+}
 
 export interface SettlementSavedResult {
   personName: string;
@@ -27,9 +34,11 @@ export interface SettlementFormSheetProps {
   onClose: () => void;
   people: ReadonlyArray<PersonDTO>;
   accounts: ReadonlyArray<AccountWithBalanceDTO>;
+  pendingByPerson?: Record<string, PersonPendingBalance>;
   defaultPersonId?: string;
   defaultDirection?: "RECEIVED" | "PAID";
   defaultAmountPaise?: number;
+  onPersonCreated?: (person: PersonDTO) => void;
   onSaved: (result?: SettlementSavedResult) => void;
 }
 
@@ -45,9 +54,11 @@ export function SettlementFormSheet({
   onClose,
   people,
   accounts,
+  pendingByPerson,
   defaultPersonId,
   defaultDirection = "RECEIVED",
   defaultAmountPaise,
+  onPersonCreated,
   onSaved,
 }: SettlementFormSheetProps) {
   return (
@@ -63,9 +74,11 @@ export function SettlementFormSheet({
           onClose={onClose}
           people={people}
           accounts={accounts}
+          pendingByPerson={pendingByPerson}
           defaultPersonId={defaultPersonId}
           defaultDirection={defaultDirection}
           defaultAmountPaise={defaultAmountPaise}
+          onPersonCreated={onPersonCreated}
           onSaved={onSaved}
         />
       ) : null}
@@ -77,13 +90,31 @@ function SettlementFormContent({
   onClose,
   people,
   accounts,
+  pendingByPerson,
   defaultPersonId,
   defaultDirection = "RECEIVED",
   defaultAmountPaise,
+  onPersonCreated,
   onSaved,
 }: Omit<SettlementFormSheetProps, "open">) {
   const activeAccounts = accounts.filter((a) => a.isActive);
-  const activePeople = people.filter((p) => p.isActive);
+  const [addedPeople, setAddedPeople] = useState<PersonDTO[]>([]);
+
+  const peopleList = useMemo(() => {
+    const merged = new Map<string, PersonDTO>();
+    for (const p of people) merged.set(p.id, p);
+    for (const p of addedPeople) merged.set(p.id, p);
+    return Array.from(merged.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+  }, [people, addedPeople]);
+
+  const newlyCreatedIds = useMemo(
+    () => addedPeople.map((p) => p.id),
+    [addedPeople]
+  );
+
+  const activePeople = peopleList.filter((p) => p.isActive);
   const cashAccount = activeAccounts.find((a) => isCashSettlementAccount(a));
   const upiAccounts = activeAccounts.filter((a) => isUpiCapableAccount(a));
 
@@ -102,6 +133,149 @@ function SettlementFormContent({
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Inline "+ Add new person" state
+  const [showAddPerson, setShowAddPerson] = useState(false);
+  const [newPersonName, setNewPersonName] = useState("");
+  const [newPersonNote, setNewPersonNote] = useState("");
+  const [creatingPerson, setCreatingPerson] = useState(false);
+  const [createPersonError, setCreatePersonError] = useState<string | null>(null);
+
+  // Compute pending balance for the currently selected person & direction
+  const selectedPendingPaise: number | null = (() => {
+    if (!personId) return null;
+    if (pendingByPerson) {
+      const entry = pendingByPerson[personId];
+      return direction === "RECEIVED"
+        ? entry?.receivedPaise ?? 0
+        : entry?.paidPaise ?? 0;
+    }
+    if (newlyCreatedIds.includes(personId)) {
+      return 0;
+    }
+    if (personId === defaultPersonId && defaultAmountPaise !== undefined) {
+      return defaultAmountPaise;
+    }
+    return null;
+  })();
+
+  const hasZeroPendingBalance = selectedPendingPaise === 0;
+
+  function openAddPersonForm() {
+    setCreatePersonError(null);
+    setNewPersonName("");
+    setNewPersonNote("");
+    setShowAddPerson(true);
+  }
+
+  function closeAddPersonForm() {
+    setShowAddPerson(false);
+    setNewPersonName("");
+    setNewPersonNote("");
+    setCreatePersonError(null);
+  }
+
+  function handlePersonSelectChange(value: string) {
+    setError(null);
+    if (value === ADD_NEW_PERSON_VALUE) {
+      openAddPersonForm();
+      return;
+    }
+    setPersonId(value);
+  }
+
+  async function handleCreatePerson() {
+    if (creatingPerson) return;
+    setCreatePersonError(null);
+
+    const trimmedName = newPersonName.trim();
+    if (!trimmedName) {
+      setCreatePersonError("Person name is required.");
+      return;
+    }
+
+    const duplicate = peopleList.find(
+      (p) => p.name.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (duplicate) {
+      setCreatePersonError(
+        duplicate.isActive
+          ? `Person "${duplicate.name}" already exists.`
+          : `Person "${duplicate.name}" is archived. Restore them from Settings instead.`
+      );
+      return;
+    }
+
+    setCreatingPerson(true);
+    try {
+      const res = await fetch("/api/people", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmedName,
+          notes: newPersonNote.trim() || null,
+        }),
+      });
+      const json = (await res.json()) as {
+        person?: PersonDTO;
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.person) {
+        setCreatePersonError(json.error?.message ?? "Could not create person.");
+        return;
+      }
+
+      const created = json.person;
+      setAddedPeople((prev) => [...prev.filter((p) => p.id !== created.id), created]);
+
+      // Refresh people list from the shared People API
+      try {
+        const listRes = await fetch("/api/people");
+        if (listRes.ok) {
+          const listJson = (await listRes.json()) as { people?: PersonDTO[] };
+          if (listJson.people) {
+            const refreshedCreated =
+              listJson.people.find((p) => p.id === created.id) ?? created;
+            setAddedPeople((prev) => [
+              ...prev.filter((p) => p.id !== refreshedCreated.id),
+              refreshedCreated,
+            ]);
+          }
+        }
+      } catch {
+        // Keep the newly created person in addedPeople if refresh fails
+      }
+
+      setPersonId(created.id);
+      onPersonCreated?.(created);
+      closeAddPersonForm();
+    } catch {
+      setCreatePersonError("Network error while creating person.");
+    } finally {
+      setCreatingPerson(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!showAddPerson) return;
+    function onDocKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeAddPersonForm();
+      }
+    }
+    document.addEventListener("keydown", onDocKeyDown, true);
+    return () => document.removeEventListener("keydown", onDocKeyDown, true);
+  }, [showAddPerson]);
+
+  function handleAddPersonKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      void handleCreatePerson();
+    }
+  }
 
   function handleDirectionChange(nextDir: "RECEIVED" | "PAID") {
     setDirection(nextDir);
@@ -131,6 +305,10 @@ function SettlementFormContent({
 
     if (!personId) {
       setError("Select a person.");
+      return;
+    }
+    if (hasZeroPendingBalance) {
+      setError("This person has no pending balance yet.");
       return;
     }
     if (!amountRupees.trim()) {
@@ -243,29 +421,132 @@ function SettlementFormContent({
         </button>
       </div>
 
-      <label className="flex flex-col gap-xs">
-        <span className="font-label text-label-xs uppercase text-text-secondary">
-          PERSON
-        </span>
-        <select
-          value={personId}
-          onChange={(e) => setPersonId(e.target.value)}
-          aria-label="Person"
-          className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
-        >
-          <option value="">Select person…</option>
-          {activePeople.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="flex flex-col gap-xs">
+        <label className="flex flex-col gap-xs">
+          <span className="font-label text-label-xs uppercase text-text-secondary">
+            PERSON
+          </span>
+          <select
+            value={personId}
+            onChange={(e) => handlePersonSelectChange(e.target.value)}
+            aria-label="Person"
+            className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
+          >
+            <option value="">Select person…</option>
+            {activePeople.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+            <option value={ADD_NEW_PERSON_VALUE}>+ Add new person</option>
+          </select>
+        </label>
+
+        {!showAddPerson ? (
+          <button
+            type="button"
+            onClick={openAddPersonForm}
+            className="self-start inline-flex items-center gap-xs px-sm py-xs min-h-[44px] rounded border border-border bg-surface-raised hover:bg-surface-hover font-label text-label-sm text-strong-accent transition-colors duration-state-change"
+          >
+            <MaterialIcon name="person_add" size={16} />
+            <span>+ Add new person</span>
+          </button>
+        ) : null}
+
+        {showAddPerson ? (
+          <div
+            role="region"
+            aria-label="Create new person"
+            onKeyDown={handleAddPersonKeyDown}
+            className="bg-surface-raised border border-strong-accent/50 rounded-lg p-md flex flex-col gap-md"
+          >
+            <div className="flex items-center justify-between gap-sm">
+              <span className="font-label text-label-xs uppercase text-strong-accent">
+                New Person
+              </span>
+              <button
+                type="button"
+                onClick={closeAddPersonForm}
+                aria-label="Cancel new person"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded text-text-secondary hover:text-on-surface"
+              >
+                <MaterialIcon name="close" size={18} />
+              </button>
+            </div>
+
+            <InputField
+              label="Person name"
+              placeholder="e.g. Rahul"
+              value={newPersonName}
+              onChange={(e) => {
+                setNewPersonName(e.target.value);
+                if (createPersonError) setCreatePersonError(null);
+              }}
+              autoFocus
+              required
+            />
+
+            <InputField
+              label="Note (optional)"
+              placeholder="e.g. Hostel roommate"
+              value={newPersonNote}
+              onChange={(e) => setNewPersonNote(e.target.value)}
+            />
+
+            {createPersonError ? (
+              <p role="alert" className="font-body text-body-sm text-negative">
+                {createPersonError}
+              </p>
+            ) : null}
+
+            <div className="flex items-center justify-end gap-sm">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={closeAddPersonForm}
+                disabled={creatingPerson}
+                className="min-h-[44px]"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => void handleCreatePerson()}
+                disabled={creatingPerson}
+                className="min-h-[44px]"
+              >
+                {creatingPerson ? "Creating…" : "Create person"}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {personId && selectedPendingPaise !== null ? (
+          selectedPendingPaise > 0 ? (
+            <p className="font-body text-body-sm text-text-secondary">
+              {direction === "RECEIVED" ? "Pending balance (owed to you): " : "Pending balance (you owe): "}
+              <span className="font-mono text-on-surface tabular-nums">
+                {formatInrFromPaise(selectedPendingPaise)}
+              </span>
+            </p>
+          ) : (
+            <p
+              role="status"
+              className="font-body text-body-sm text-warning bg-surface-raised border border-border rounded px-md py-sm"
+            >
+              This person has no pending balance yet.
+            </p>
+          )
+        ) : null}
+      </div>
 
       <label className="flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-strong-accent">
         <span className="font-label text-label-xs uppercase text-text-secondary">
           AMOUNT (INR)
-          {defaultAmountPaise && defaultAmountPaise > 0
+          {selectedPendingPaise && selectedPendingPaise > 0
+            ? ` · PENDING ${formatInrFromPaise(selectedPendingPaise)}`
+            : defaultAmountPaise && defaultAmountPaise > 0
             ? ` · PENDING ${formatInrFromPaise(defaultAmountPaise)}`
             : ""}
         </span>
@@ -397,7 +678,7 @@ function SettlementFormContent({
       <Button
         type="submit"
         variant="primary"
-        disabled={submitting}
+        disabled={submitting || hasZeroPendingBalance}
         className="w-full min-h-[48px]"
       >
         <span>{submitting ? "Recording…" : "Save settlement"}</span>

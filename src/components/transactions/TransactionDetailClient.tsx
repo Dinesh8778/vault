@@ -41,6 +41,7 @@ export function TransactionDetailClient({
 }: TransactionDetailClientProps) {
   const router = useRouter();
   const [tx, setTx] = useState<TransactionDTO>(initialTransaction);
+  const [peopleList, setPeopleList] = useState<PersonDTO[]>(people);
   const [editOpen, setEditOpen] = useState(false);
 
   const [settleOpen, setSettleOpen] = useState(false);
@@ -365,7 +366,7 @@ export function TransactionDetailClient({
         onClose={() => setEditOpen(false)}
         accounts={accounts}
         categories={categories}
-        people={people}
+        people={peopleList}
         initialTransaction={tx}
         onSaved={() => void refreshTransaction()}
       />
@@ -373,11 +374,18 @@ export function TransactionDetailClient({
       <SettlementFormSheet
         open={settleOpen}
         onClose={() => setSettleOpen(false)}
-        people={people}
+        people={peopleList}
         accounts={accounts}
         defaultPersonId={settlePersonId}
         defaultDirection={settleDirection}
         defaultAmountPaise={settleAmountPaise}
+        onPersonCreated={(person) =>
+          setPeopleList((prev) =>
+            [...prev.filter((p) => p.id !== person.id), person].sort((a, b) =>
+              a.name.localeCompare(b.name)
+            )
+          )
+        }
         onSaved={() => void refreshTransaction()}
       />
     </VaultShell>

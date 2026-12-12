@@ -373,6 +373,12 @@ export function SettlementPersonDetailClient({
         onClose={() => setSheetOpen(false)}
         people={people}
         accounts={accounts}
+        pendingByPerson={{
+          [detail.person.id]: {
+            receivedPaise: detail.owedToMeRemainingPaise,
+            paidPaise: detail.youOweRemainingPaise,
+          },
+        }}
         defaultPersonId={detail.person.id}
         defaultDirection={direction}
         defaultAmountPaise={amountPaise}
