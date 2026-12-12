@@ -41,7 +41,13 @@ export async function POST(request: Request) {
 
   try {
     const settlement = await createSettlement(parsed.data);
-    return jsonNoStore({ settlement }, 201);
+    return jsonNoStore(
+      {
+        settlement,
+        remainingPendingPaise: settlement.remainingPendingPaise,
+      },
+      201
+    );
   } catch (error) {
     return handleServiceError(error);
   }

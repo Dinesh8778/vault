@@ -1,4 +1,10 @@
-import type { Category, CategoryKind } from "@prisma/client";
+import type { Category, CategoryKind, PrismaClient } from "@prisma/client";
+import {
+  LAUNDRY_CATEGORY_NAME,
+  LAUNDRY_CATEGORY_SLUG,
+  LAUNDRY_SUBCATEGORY_NAME,
+  LAUNDRY_SUBCATEGORY_SLUG,
+} from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import type { CreateCategoryInput, UpdateCategoryInput } from "@/lib/validation/categories";
 import { ServiceError } from "./errors";
@@ -46,13 +52,38 @@ export async function listCategoriesHierarchy(options?: {
   const includeInactive = options?.includeInactive ?? false;
   const kindFilter = options?.kind;
 
-  const categories = await prisma.category.findMany({
+  let categories = await prisma.category.findMany({
     where: {
       ...(includeInactive ? {} : { isActive: true }),
       ...(kindFilter ? { kind: { in: [kindFilter, "BOTH"] } } : {}),
     },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
+
+  if (!kindFilter || kindFilter === "EXPENSE") {
+    const hasLaundryParent = categories.some(
+      (cat) =>
+        cat.parentId === null &&
+        (cat.slug === LAUNDRY_CATEGORY_SLUG ||
+          cat.name.trim().toLowerCase() === LAUNDRY_CATEGORY_NAME.toLowerCase())
+    );
+    const hasLaundrySub = categories.some(
+      (cat) =>
+        cat.parentId !== null &&
+        (cat.slug === LAUNDRY_SUBCATEGORY_SLUG ||
+          cat.name.trim().toLowerCase() === LAUNDRY_SUBCATEGORY_NAME.toLowerCase())
+    );
+    if (!hasLaundryParent || !hasLaundrySub) {
+      await ensureLaundryCategories();
+      categories = await prisma.category.findMany({
+        where: {
+          ...(includeInactive ? {} : { isActive: true }),
+          ...(kindFilter ? { kind: { in: [kindFilter, "BOTH"] } } : {}),
+        },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      });
+    }
+  }
 
   const childrenByParent = new Map<string, CategoryDTO[]>();
   const topLevel: Category[] = [];
@@ -167,4 +198,94 @@ export async function updateCategory(
     updated,
     children.map((child) => toCategoryDTO(child))
   );
+}
+
+/**
+ * Ensures the Laundry -> Commercial Washing Machine EXPENSE hierarchy exists
+ * without creating duplicate categories if already present under slug or name.
+ */
+export async function ensureLaundryCategories(
+  client: PrismaClient = prisma
+): Promise<{ categoryId: string; subcategoryId: string }> {
+  let parent = await client.category.findFirst({
+    where: {
+      parentId: null,
+      OR: [
+        { slug: LAUNDRY_CATEGORY_SLUG },
+        { name: { equals: LAUNDRY_CATEGORY_NAME, mode: "insensitive" } },
+      ],
+    },
+  });
+
+  if (!parent) {
+    const maxSort = await client.category.aggregate({
+      where: { parentId: null },
+      _max: { sortOrder: true },
+    });
+    let slug = LAUNDRY_CATEGORY_SLUG;
+    let suffix = 2;
+    while (
+      await client.category.findUnique({ where: { slug }, select: { id: true } })
+    ) {
+      slug = `${LAUNDRY_CATEGORY_SLUG}-${suffix}`;
+      suffix += 1;
+    }
+    parent = await client.category.create({
+      data: {
+        slug,
+        name: LAUNDRY_CATEGORY_NAME,
+        kind: "EXPENSE",
+        parentId: null,
+        isActive: true,
+        sortOrder: (maxSort._max.sortOrder ?? 0) + 1,
+      },
+    });
+  } else if (!parent.isActive) {
+    parent = await client.category.update({
+      where: { id: parent.id },
+      data: { isActive: true },
+    });
+  }
+
+  let sub = await client.category.findFirst({
+    where: {
+      parentId: parent.id,
+      OR: [
+        { slug: LAUNDRY_SUBCATEGORY_SLUG },
+        { name: { equals: LAUNDRY_SUBCATEGORY_NAME, mode: "insensitive" } },
+      ],
+    },
+  });
+
+  if (!sub) {
+    const maxSubSort = await client.category.aggregate({
+      where: { parentId: parent.id },
+      _max: { sortOrder: true },
+    });
+    let subSlug = LAUNDRY_SUBCATEGORY_SLUG;
+    let suffix = 2;
+    while (
+      await client.category.findUnique({ where: { slug: subSlug }, select: { id: true } })
+    ) {
+      subSlug = `${LAUNDRY_SUBCATEGORY_SLUG}-${suffix}`;
+      suffix += 1;
+    }
+    sub = await client.category.create({
+      data: {
+        slug: subSlug,
+        name: LAUNDRY_SUBCATEGORY_NAME,
+        kind: "EXPENSE",
+        parentId: parent.id,
+        isActive: true,
+        sortOrder: (maxSubSort._max.sortOrder ?? 0) + 1,
+      },
+    });
+  } else if (!sub.isActive) {
+    sub = await client.category.update({
+      where: { id: sub.id },
+      data: { isActive: true },
+    });
+  }
+
+  return { categoryId: parent.id, subcategoryId: sub.id };
 }

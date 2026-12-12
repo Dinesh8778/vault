@@ -11,7 +11,10 @@ import { formatInrFromPaise } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { PersonDTO } from "@/services/people.service";
 import type { PersonSettlementDetailDTO } from "@/services/settlements.service";
-import { SettlementFormSheet } from "./SettlementFormSheet";
+import {
+  SettlementFormSheet,
+  type SettlementSavedResult,
+} from "./SettlementFormSheet";
 
 export interface SettlementPersonDetailClientProps {
   initialDetail: PersonSettlementDetailDTO;
@@ -40,6 +43,8 @@ export function SettlementPersonDetailClient({
       ? initialDetail.youOweRemainingPaise
       : undefined
   );
+  const [scope, setScope] = useState<"ALL" | "LAUNDRY">("ALL");
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   async function refreshDetail() {
     const res = await fetch(`/api/settlements/people/${detail.person.id}`);
@@ -48,15 +53,38 @@ export function SettlementPersonDetailClient({
     }
   }
 
-  function openSettle(dir: "RECEIVED" | "PAID", amt?: number) {
+  function openSettle(
+    dir: "RECEIVED" | "PAID",
+    amt?: number,
+    nextScope: "ALL" | "LAUNDRY" = "ALL"
+  ) {
     setDirection(dir);
     setAmountPaise(amt);
+    setScope(nextScope);
     setSheetOpen(true);
+  }
+
+  function handleSaved(result?: SettlementSavedResult) {
+    void refreshDetail();
+    if (!result) return;
+    const scopeLabel = result.scope === "LAUNDRY" ? "laundry " : "";
+    const remainingLabel =
+      result.remainingPendingPaise > 0
+        ? `Remaining ${scopeLabel}balance: ${formatInrFromPaise(
+            result.remainingPendingPaise
+          )}.`
+        : `Fully settled (₹0.00 remaining).`;
+    setStatusMessage(
+      `Recorded ${formatInrFromPaise(result.amountPaise)} ${
+        result.direction === "RECEIVED" ? "received into" : "paid from"
+      } ${result.accountName}. ${remainingLabel}`
+    );
   }
 
   async function handleUndoSettlement(id: string) {
     const res = await fetch(`/api/settlements/${id}`, { method: "DELETE" });
     if (res.ok) {
+      setStatusMessage("Settlement undone and pending shares restored.");
       await refreshDetail();
     }
   }
@@ -88,26 +116,67 @@ export function SettlementPersonDetailClient({
         </div>
 
         <div className="flex flex-wrap gap-sm">
+          {detail.laundryRemainingPaise > 0 &&
+          detail.laundryRemainingPaise < detail.owedToMeRemainingPaise ? (
+            <Button
+              variant="secondary"
+              leadingIcon="local_laundry_service"
+              onClick={() =>
+                openSettle("RECEIVED", detail.laundryRemainingPaise, "LAUNDRY")
+              }
+            >
+              <span>Settle laundry ({formatInrFromPaise(detail.laundryRemainingPaise)})</span>
+            </Button>
+          ) : null}
           {detail.owedToMeRemainingPaise > 0 ? (
             <Button
               variant="primary"
               leadingIcon="south_west"
-              onClick={() => openSettle("RECEIVED", detail.owedToMeRemainingPaise)}
+              onClick={() =>
+                openSettle(
+                  "RECEIVED",
+                  detail.owedToMeRemainingPaise,
+                  detail.laundryRemainingPaise === detail.owedToMeRemainingPaise
+                    ? "LAUNDRY"
+                    : "ALL"
+                )
+              }
             >
-              <span>Record received</span>
+              <span>Mark as paid</span>
             </Button>
           ) : null}
           {detail.youOweRemainingPaise > 0 ? (
             <Button
               variant="secondary"
               leadingIcon="north_east"
-              onClick={() => openSettle("PAID", detail.youOweRemainingPaise)}
+              onClick={() => openSettle("PAID", detail.youOweRemainingPaise, "ALL")}
             >
-              <span>Mark as paid</span>
+              <span>
+                {detail.owedToMeRemainingPaise > 0 ? "Record paid" : "Mark as paid"}
+              </span>
             </Button>
           ) : null}
         </div>
       </div>
+
+      {statusMessage ? (
+        <div
+          role="status"
+          className="bg-surface border border-strong-accent/50 rounded-lg px-lg py-md flex items-center justify-between gap-md"
+        >
+          <span className="font-body text-body-sm text-strong-accent">
+            {statusMessage}
+          </span>
+          <button
+            type="button"
+            onClick={() => setStatusMessage(null)}
+            aria-label="Dismiss settlement confirmation"
+            className="inline-flex items-center justify-center w-[44px] h-[44px] text-text-secondary hover:text-on-surface"
+          >
+            <MaterialIcon name="close" size={18} />
+          </button>
+        </div>
+      ) : null}
 
       {/* 3-Column Summary */}
       <section className="bg-surface border border-border rounded-lg grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border">
@@ -182,8 +251,12 @@ export function SettlementPersonDetailClient({
                       href={`/transactions/${share.transactionId}`}
                       className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent"
                     >
-                      {share.note ?? share.categoryName ?? "Shared expense"}
+                      {share.note ??
+                        share.subcategoryName ??
+                        share.categoryName ??
+                        "Shared expense"}
                     </Link>
+                    {share.isLaundry ? <Badge variant="info">Laundry</Badge> : null}
                     <Badge
                       variant={
                         share.status === "SETTLED"
@@ -333,7 +406,8 @@ export function SettlementPersonDetailClient({
         defaultPersonId={detail.person.id}
         defaultDirection={direction}
         defaultAmountPaise={amountPaise}
-        onSaved={() => void refreshDetail()}
+        defaultScope={scope}
+        onSaved={handleSaved}
       />
     </VaultShell>
   );

@@ -289,6 +289,9 @@ export function TransactionsClient({
       monthShortLabel={formatMonthShort(month)}
       onMonthChange={(nextMonth) => applyFilters({ month: nextMonth })}
       onQuickAddOverride={openCreate}
+      onTransactionSaved={() =>
+        void fetchLedger({ month, typeFilter, accountId, categoryId })
+      }
     >
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-md">

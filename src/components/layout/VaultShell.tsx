@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { LaundrySplitSheet } from "@/components/transactions/LaundrySplitSheet";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
@@ -52,6 +53,7 @@ export function VaultShell({
   })();
   const [locking, setLocking] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [laundrySplitOpen, setLaundrySplitOpen] = useState(false);
   const [fetchedAccounts, setFetchedAccounts] = useState<AccountWithBalanceDTO[]>([]);
   const [fetchedCategories, setFetchedCategories] = useState<CategoryDTO[]>([]);
   const [fetchedPeople, setFetchedPeople] = useState<PersonDTO[]>([]);
@@ -68,12 +70,7 @@ export function VaultShell({
     }
   }
 
-  async function handleOpenQuickAdd() {
-    if (onQuickAddOverride) {
-      onQuickAddOverride();
-      return;
-    }
-
+  async function ensureMetaLoaded() {
     const needsMeta =
       (!providedAccounts && fetchedAccounts.length === 0) ||
       (!providedCategories && fetchedCategories.length === 0) ||
@@ -102,8 +99,21 @@ export function VaultShell({
         // Sheet opens with available data
       }
     }
+  }
 
+  async function handleOpenQuickAdd() {
+    if (onQuickAddOverride) {
+      onQuickAddOverride();
+      return;
+    }
+
+    await ensureMetaLoaded();
     setQuickAddOpen(true);
+  }
+
+  async function handleOpenLaundrySplit() {
+    await ensureMetaLoaded();
+    setLaundrySplitOpen(true);
   }
 
   const effectiveAccounts = providedAccounts ?? fetchedAccounts;
@@ -123,6 +133,7 @@ export function VaultShell({
           monthLabel={monthLabel}
           onMonthChange={onMonthChange}
           onQuickAdd={() => void handleOpenQuickAdd()}
+          onLaundrySplit={() => void handleOpenLaundrySplit()}
           onLockVault={handleLockVault}
           locking={locking}
         />
@@ -143,6 +154,7 @@ export function VaultShell({
       <MobileBottomNav
         activeId={resolvedActiveNavId}
         onQuickAdd={() => void handleOpenQuickAdd()}
+        onLaundrySplit={() => void handleOpenLaundrySplit()}
       />
 
       {!onQuickAddOverride ? (
@@ -161,6 +173,23 @@ export function VaultShell({
           }}
         />
       ) : null}
+
+      <LaundrySplitSheet
+        open={laundrySplitOpen}
+        onClose={() => setLaundrySplitOpen(false)}
+        accounts={effectiveAccounts}
+        categories={effectiveCategories}
+        people={effectivePeople}
+        onPersonCreated={(person) => {
+          setFetchedPeople((prev) =>
+            prev.some((p) => p.id === person.id) ? prev : [...prev, person]
+          );
+        }}
+        onSaved={() => {
+          onTransactionSaved?.();
+          router.refresh();
+        }}
+      />
     </div>
   );
 }

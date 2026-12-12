@@ -4,9 +4,18 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { InputField } from "@/components/ui/InputField";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
-import { paiseToDecimalString } from "@/lib/money";
+import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { PersonDTO } from "@/services/people.service";
+
+export interface SettlementSavedResult {
+  personName: string;
+  amountPaise: number;
+  accountName: string;
+  remainingPendingPaise: number;
+  scope: "ALL" | "LAUNDRY";
+  direction: "RECEIVED" | "PAID";
+}
 
 export interface SettlementFormSheetProps {
   open: boolean;
@@ -16,7 +25,8 @@ export interface SettlementFormSheetProps {
   defaultPersonId?: string;
   defaultDirection?: "RECEIVED" | "PAID";
   defaultAmountPaise?: number;
-  onSaved: () => void;
+  defaultScope?: "ALL" | "LAUNDRY";
+  onSaved: (result?: SettlementSavedResult) => void;
 }
 
 function getTodayDateString(): string {
@@ -34,24 +44,30 @@ export function SettlementFormSheet({
   defaultPersonId,
   defaultDirection = "RECEIVED",
   defaultAmountPaise,
+  defaultScope = "ALL",
   onSaved,
 }: SettlementFormSheetProps) {
   return (
     <ResponsiveOverlay
       open={open}
       onClose={onClose}
-      title="Record Settlement"
-      subtitle="Automatically allocates to oldest pending shares first (FIFO)."
+      title={defaultScope === "LAUNDRY" ? "Record Laundry Repayment" : "Record Settlement"}
+      subtitle={
+        defaultScope === "LAUNDRY"
+          ? "Allocates automatically to oldest pending laundry shares first (FIFO)."
+          : "Automatically allocates to oldest pending shares first (FIFO)."
+      }
     >
       {open ? (
         <SettlementFormContent
-          key={`${defaultPersonId ?? "any"}-${defaultDirection}-${defaultAmountPaise ?? ""}`}
+          key={`${defaultPersonId ?? "any"}-${defaultDirection}-${defaultScope}-${defaultAmountPaise ?? ""}`}
           onClose={onClose}
           people={people}
           accounts={accounts}
           defaultPersonId={defaultPersonId}
           defaultDirection={defaultDirection}
           defaultAmountPaise={defaultAmountPaise}
+          defaultScope={defaultScope}
           onSaved={onSaved}
         />
       ) : null}
@@ -66,18 +82,33 @@ function SettlementFormContent({
   defaultPersonId,
   defaultDirection = "RECEIVED",
   defaultAmountPaise,
+  defaultScope = "ALL",
   onSaved,
 }: Omit<SettlementFormSheetProps, "open">) {
   const activeAccounts = accounts.filter((a) => a.isActive);
   const activePeople = people.filter((p) => p.isActive);
+  const cashAccount = activeAccounts.find(
+    (a) => a.slug === "cash" || a.type === "CASH"
+  );
+  const nonCashAccounts = activeAccounts.filter(
+    (a) => a.slug !== "cash" && a.type !== "CASH"
+  );
 
   const [personId, setPersonId] = useState(
     defaultPersonId ?? activePeople[0]?.id ?? ""
   );
   const [direction, setDirection] = useState<"RECEIVED" | "PAID">(defaultDirection);
-  const [accountId, setAccountId] = useState(
-    activeAccounts.find((a) => a.slug === "sbi")?.id ?? activeAccounts[0]?.id ?? ""
-  );
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "UPI">("CASH");
+  const [accountId, setAccountId] = useState(() => {
+    if (defaultDirection === "RECEIVED" && cashAccount) {
+      return cashAccount.id;
+    }
+    return (
+      activeAccounts.find((a) => a.slug === "sbi")?.id ??
+      activeAccounts[0]?.id ??
+      ""
+    );
+  });
   const [amountRupees, setAmountRupees] = useState(
     defaultAmountPaise && defaultAmountPaise > 0
       ? paiseToDecimalString(defaultAmountPaise)
@@ -88,6 +119,39 @@ function SettlementFormContent({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function handleDirectionChange(nextDir: "RECEIVED" | "PAID") {
+    setDirection(nextDir);
+    setError(null);
+    if (nextDir === "RECEIVED") {
+      if (paymentMethod === "CASH" && cashAccount) {
+        setAccountId(cashAccount.id);
+      } else if (paymentMethod === "UPI" && accountId === cashAccount?.id) {
+        setAccountId("");
+      }
+    } else if (!accountId) {
+      setAccountId(
+        activeAccounts.find((a) => a.slug === "sbi")?.id ??
+          activeAccounts[0]?.id ??
+          ""
+      );
+    }
+  }
+
+  function handlePaymentMethodChange(method: "CASH" | "UPI") {
+    setPaymentMethod(method);
+    setError(null);
+    if (method === "CASH") {
+      setAccountId(cashAccount?.id ?? "");
+    } else if (!accountId || accountId === cashAccount?.id) {
+      setAccountId("");
+    }
+  }
+
+  const accountOptions =
+    direction === "RECEIVED" && paymentMethod === "UPI"
+      ? nonCashAccounts
+      : activeAccounts;
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -97,7 +161,22 @@ function SettlementFormContent({
       return;
     }
     if (!accountId) {
-      setError("Select an account.");
+      setError(
+        direction === "RECEIVED" && paymentMethod === "UPI"
+          ? "Select the receiving account for UPI (PhonePe Wallet, SBI, or Airtel Account)."
+          : "Select an account."
+      );
+      return;
+    }
+    if (
+      direction === "RECEIVED" &&
+      paymentMethod === "UPI" &&
+      cashAccount &&
+      accountId === cashAccount.id
+    ) {
+      setError(
+        "UPI repayments must go into PhonePe Wallet, SBI, or Airtel Account (not Cash)."
+      );
       return;
     }
     if (!amountRupees.trim()) {
@@ -114,18 +193,39 @@ function SettlementFormContent({
           personId,
           direction,
           accountId,
+          ...(direction === "RECEIVED" ? { paymentMethod } : {}),
+          scope: defaultScope,
           amountRupees: amountRupees.trim(),
           occurredAt,
           note: note.trim() || null,
         }),
       });
-      const json = (await res.json()) as { error?: { message?: string } };
+      const json = (await res.json()) as {
+        settlement?: {
+          personName: string;
+          amountPaise: number;
+          accountName: string;
+        };
+        remainingPendingPaise?: number;
+        error?: { message?: string };
+      };
       if (!res.ok) {
         setError(json.error?.message ?? "Could not record settlement.");
         return;
       }
 
-      onSaved();
+      onSaved(
+        json.settlement
+          ? {
+              personName: json.settlement.personName,
+              amountPaise: json.settlement.amountPaise,
+              accountName: json.settlement.accountName,
+              remainingPendingPaise: json.remainingPendingPaise ?? 0,
+              scope: defaultScope,
+              direction,
+            }
+          : undefined
+      );
       onClose();
     } catch {
       setError("Network error while recording settlement.");
@@ -145,11 +245,11 @@ function SettlementFormContent({
           type="button"
           role="tab"
           aria-selected={direction === "RECEIVED"}
-          onClick={() => setDirection("RECEIVED")}
+          onClick={() => handleDirectionChange("RECEIVED")}
           className={
             direction === "RECEIVED"
-              ? "py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[38px]"
-              : "py-sm rounded-sm text-text-secondary font-label text-label-xs min-h-[38px]"
+              ? "py-sm rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
+              : "py-sm rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
           }
         >
           Received (owed to me)
@@ -158,16 +258,22 @@ function SettlementFormContent({
           type="button"
           role="tab"
           aria-selected={direction === "PAID"}
-          onClick={() => setDirection("PAID")}
+          onClick={() => handleDirectionChange("PAID")}
           className={
             direction === "PAID"
-              ? "py-sm rounded-sm bg-warning text-on-warning font-label text-label-xs font-semibold min-h-[38px]"
-              : "py-sm rounded-sm text-text-secondary font-label text-label-xs min-h-[38px]"
+              ? "py-sm rounded-sm bg-warning text-on-warning font-label text-label-xs font-semibold min-h-[44px]"
+              : "py-sm rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
           }
         >
           Paid (I owe)
         </button>
       </div>
+
+      {defaultScope === "LAUNDRY" ? (
+        <div className="px-md py-xs rounded bg-surface-raised border border-strong-accent/40 text-body-sm text-strong-accent">
+          Allocating strictly to oldest pending laundry shares first.
+        </div>
+      ) : null}
 
       <label className="flex flex-col gap-xs">
         <span className="font-label text-label-xs uppercase text-text-secondary">
@@ -176,6 +282,7 @@ function SettlementFormContent({
         <select
           value={personId}
           onChange={(e) => setPersonId(e.target.value)}
+          aria-label="Person"
           className="bg-surface-raised border border-border rounded px-md py-md text-body-md text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
         >
           <option value="">Select person…</option>
@@ -190,6 +297,9 @@ function SettlementFormContent({
       <label className="flex flex-col gap-xs bg-surface-raised border border-border rounded-lg p-lg focus-within:border-strong-accent">
         <span className="font-label text-label-xs uppercase text-text-secondary">
           AMOUNT (INR)
+          {defaultAmountPaise && defaultAmountPaise > 0
+            ? ` · PENDING ${formatInrFromPaise(defaultAmountPaise)}`
+            : ""}
         </span>
         <div className="flex items-baseline gap-sm">
           <span className="font-mono text-mono-xl-mobile text-strong-accent">₹</span>
@@ -199,10 +309,51 @@ function SettlementFormContent({
             placeholder="0.00"
             value={amountRupees}
             onChange={(e) => setAmountRupees(e.target.value)}
+            aria-label="Settlement amount"
             className="w-full bg-transparent border-0 p-0 font-mono text-mono-xl-mobile text-on-surface placeholder:text-text-muted focus:outline-none tabular-nums"
           />
         </div>
       </label>
+
+      {direction === "RECEIVED" ? (
+        <div className="flex flex-col gap-xs">
+          <span className="font-label text-label-xs uppercase text-text-secondary">
+            PAYMENT METHOD
+          </span>
+          <div
+            role="tablist"
+            aria-label="Repayment method"
+            className="grid grid-cols-2 gap-xs bg-surface-raised border border-border rounded p-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={paymentMethod === "CASH"}
+              onClick={() => handlePaymentMethodChange("CASH")}
+              className={
+                paymentMethod === "CASH"
+                  ? "min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 text-on-surface font-label text-label-sm font-medium"
+                  : "min-h-[44px] rounded-sm text-text-secondary font-label text-label-sm"
+              }
+            >
+              Cash
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={paymentMethod === "UPI"}
+              onClick={() => handlePaymentMethodChange("UPI")}
+              className={
+                paymentMethod === "UPI"
+                  ? "min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 text-on-surface font-label text-label-sm font-medium"
+                  : "min-h-[44px] rounded-sm text-text-secondary font-label text-label-sm"
+              }
+            >
+              UPI
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
         <label className="flex flex-col gap-xs">
@@ -212,9 +363,13 @@ function SettlementFormContent({
           <select
             value={accountId}
             onChange={(e) => setAccountId(e.target.value)}
+            aria-label={direction === "RECEIVED" ? "Received into account" : "Paid from account"}
             className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
           >
-            {activeAccounts.map((a) => (
+            {direction === "RECEIVED" && paymentMethod === "UPI" ? (
+              <option value="">Select UPI account…</option>
+            ) : null}
+            {accountOptions.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
@@ -230,6 +385,7 @@ function SettlementFormContent({
             type="date"
             value={occurredAt}
             onChange={(e) => setOccurredAt(e.target.value)}
+            aria-label="Settlement date"
             className="bg-surface-raised border border-border rounded px-md py-md font-mono text-mono-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
           />
         </label>
@@ -237,7 +393,11 @@ function SettlementFormContent({
 
       <InputField
         label="Note (optional)"
-        placeholder="e.g. UPI transfer for dinner"
+        placeholder={
+          defaultScope === "LAUNDRY"
+            ? "e.g. Laundry repayment via Cash or UPI"
+            : "e.g. UPI transfer for dinner"
+        }
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />

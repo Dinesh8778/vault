@@ -11,6 +11,11 @@ export type VaultTransactionType = (typeof TRANSACTION_TYPES)[number];
 export const SETTLEMENT_STATUSES = ["PENDING", "PARTIALLY_SETTLED", "SETTLED"] as const;
 export type VaultSettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
 
+export const LAUNDRY_CATEGORY_SLUG = "laundry";
+export const LAUNDRY_CATEGORY_NAME = "Laundry";
+export const LAUNDRY_SUBCATEGORY_SLUG = "laundry-commercial-washing-machine";
+export const LAUNDRY_SUBCATEGORY_NAME = "Commercial Washing Machine";
+
 export const VAULT_CATEGORIES = [
   { slug: "food", name: "Food", kind: "EXPENSE" },
   { slug: "transport", name: "Transport", kind: "EXPENSE" },
@@ -18,6 +23,7 @@ export const VAULT_CATEGORIES = [
   { slug: "culture", name: "Culture", kind: "EXPENSE" },
   { slug: "social-life", name: "Social Life", kind: "EXPENSE" },
   { slug: "household", name: "Household", kind: "EXPENSE" },
+  { slug: "laundry", name: "Laundry", kind: "EXPENSE" },
   { slug: "education", name: "Education", kind: "EXPENSE" },
   { slug: "gift", name: "Gift", kind: "BOTH" },
   { slug: "investment", name: "Investment", kind: "BOTH" },
@@ -62,6 +68,12 @@ export const EXTRA_SUBCATEGORIES_BY_PARENT_SLUG: Readonly<
     { slug: "health-hospital", name: "Hospital" },
   ],
   household: [{ slug: "household-rent", name: "Rent" }],
+  laundry: [
+    {
+      slug: "laundry-commercial-washing-machine",
+      name: "Commercial Washing Machine",
+    },
+  ],
 };
 
 export const VAULT_SEED_TRIPS = [

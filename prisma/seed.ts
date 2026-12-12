@@ -3,10 +3,12 @@ import { AccountType, CategoryKind, PrismaClient } from "@prisma/client";
 import {
   EXTRA_SUBCATEGORIES_BY_PARENT_SLUG,
   FOOD_SUBCATEGORIES,
+  LAUNDRY_CATEGORY_SLUG,
   TRANSPORT_SUBCATEGORIES,
   VAULT_ACCOUNTS,
   VAULT_CATEGORIES,
 } from "../src/lib/constants";
+import { ensureLaundryCategories } from "../src/services/categories.service";
 
 if (fs.existsSync(".env.local")) {
   process.loadEnvFile(".env.local");
@@ -37,6 +39,7 @@ export async function seedVaultBaseline(client: PrismaClient = prisma) {
 
   for (let i = 0; i < VAULT_CATEGORIES.length; i += 1) {
     const category = VAULT_CATEGORIES[i];
+    if (category.slug === LAUNDRY_CATEGORY_SLUG) continue;
     await client.category.upsert({
       where: { slug: category.slug },
       update: {
@@ -90,6 +93,7 @@ export async function seedVaultBaseline(client: PrismaClient = prisma) {
   }
 
   for (const [parentSlug, subList] of Object.entries(EXTRA_SUBCATEGORIES_BY_PARENT_SLUG)) {
+    if (parentSlug === LAUNDRY_CATEGORY_SLUG) continue;
     const parent = await client.category.findUniqueOrThrow({
       where: { slug: parentSlug },
     });
@@ -108,6 +112,8 @@ export async function seedVaultBaseline(client: PrismaClient = prisma) {
       });
     }
   }
+
+  await ensureLaundryCategories(client);
 }
 
 if (require.main === module) {

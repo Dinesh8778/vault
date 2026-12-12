@@ -2,6 +2,8 @@ import { z } from "zod";
 import { positivePaiseSchema, rupeeStringToPaiseSchema } from "./common";
 
 export const settlementDirectionSchema = z.enum(["RECEIVED", "PAID"]);
+export const settlementPaymentMethodSchema = z.enum(["CASH", "UPI"]);
+export const settlementScopeSchema = z.enum(["ALL", "LAUNDRY"]);
 
 const occurredAtSchema = z
   .string()
@@ -26,6 +28,8 @@ export const createSettlementSchema = z
     personId: z.string().trim().min(1, "Person is required."),
     direction: settlementDirectionSchema,
     accountId: z.string().trim().min(1, "Account is required."),
+    paymentMethod: settlementPaymentMethodSchema.optional(),
+    scope: settlementScopeSchema.optional().default("ALL"),
     amountPaise: positivePaiseSchema.optional(),
     amountRupees: rupeeStringToPaiseSchema.optional(),
     occurredAt: occurredAtSchema,
@@ -57,6 +61,8 @@ export const createSettlementSchema = z
     personId: data.personId,
     direction: data.direction,
     accountId: data.accountId,
+    paymentMethod: data.paymentMethod,
+    scope: data.scope ?? "ALL",
     amountPaise: (data.amountPaise ?? data.amountRupees)!,
     occurredAt: data.occurredAt,
     note: data.note ?? null,

@@ -11,11 +11,24 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function SettlementsPage() {
+export default async function SettlementsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; filter?: string }>;
+}) {
   const session = await getServerSession();
   if (!session) {
     redirect("/login");
   }
+
+  const resolvedParams = await searchParams;
+  const requested = (resolvedParams.filter ?? resolvedParams.tab ?? "").toLowerCase();
+  const initialTab =
+    requested === "laundry"
+      ? "LAUNDRY"
+      : requested === "settled"
+      ? "SETTLED"
+      : "PENDING";
 
   let summary: SettlementsSummaryDTO = {
     totalToCollectPaise: 0,
@@ -25,6 +38,13 @@ export default async function SettlementsPage() {
     owedToMe: [],
     youOwe: [],
     recentSettlements: [],
+    laundry: {
+      totalToCollectPaise: 0,
+      totalCollectedPaise: 0,
+      pendingCount: 0,
+      debts: [],
+      history: [],
+    },
   };
   let people: Awaited<ReturnType<typeof listPeople>> = [];
   let accounts: Awaited<ReturnType<typeof listAccountsWithBalances>>["accounts"] = [];
@@ -49,6 +69,7 @@ export default async function SettlementsPage() {
       initialSummary={summary}
       initialPeople={people}
       initialAccounts={accounts}
+      initialTab={initialTab}
       currentMonth={getCurrentMonthString()}
       ownerInitials={session.initials}
     />

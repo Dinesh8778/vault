@@ -57,7 +57,7 @@ export function ResponsiveOverlay({
         />
 
         <div className="flex items-start justify-between gap-md border-b border-border pb-md">
-          <div className="flex flex-col gap-xs">
+          <div className="flex flex-col gap-xs min-w-0 flex-1">
             <h2 className="font-headline text-headline-md text-on-surface">{title}</h2>
             {subtitle ? (
               <p className="font-body text-body-sm text-text-secondary">{subtitle}</p>
@@ -67,7 +67,7 @@ export function ResponsiveOverlay({
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="w-[44px] h-[44px] -mr-xs inline-flex items-center justify-center rounded text-text-secondary hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change"
+            className="w-[44px] h-[44px] shrink-0 -mr-xs inline-flex items-center justify-center rounded text-text-secondary hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change"
           >
             <MaterialIcon name="close" size={20} />
           </button>

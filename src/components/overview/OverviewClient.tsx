@@ -135,6 +135,7 @@ export function OverviewClient({
       monthShortLabel={monthShort}
       onMonthChange={handleMonthChange}
       onQuickAddOverride={openCreateSheet}
+      onTransactionSaved={() => void refreshOverview(overview.month)}
     >
       {/* Editorial Asymmetric Split: 8fr Left / 4fr Right */}
       <div className="grid grid-cols-12 gap-xl items-start">
