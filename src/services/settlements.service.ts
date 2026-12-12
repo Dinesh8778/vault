@@ -7,6 +7,7 @@ import { ServiceError } from "./errors";
 import {
   computeSettlementStatus,
   planFifoSettlementAllocations,
+  validateSettlementAccountForMethod,
 } from "./shared";
 
 export interface PersonSettlementSummaryDTO {
@@ -466,23 +467,10 @@ export async function createSettlement(
     if (!account) {
       throw new ServiceError(400, "ACCOUNT_NOT_FOUND", "Account not found.");
     }
-    if (!account.isActive) {
-      throw new ServiceError(
-        400,
-        "ACCOUNT_INACTIVE",
-        `Account "${account.name}" is archived.`
-      );
-    }
-    if (
-      input.paymentMethod === "UPI" &&
-      (account.type === "CASH" || account.slug === "cash")
-    ) {
-      throw new ServiceError(
-        400,
-        "UPI_ACCOUNT_REQUIRED",
-        "Select the actual receiving account (SBI, PhonePe Wallet, or Airtel Account) for UPI repayments."
-      );
-    }
+    validateSettlementAccountForMethod({
+      account,
+      paymentMethod: input.paymentMethod,
+    });
 
     const candidateShares = await tx.transactionShare.findMany({
       where: {

@@ -3,10 +3,15 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { InputField } from "@/components/ui/InputField";
+import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
 import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
 import type { PersonDTO } from "@/services/people.service";
+import {
+  isCashSettlementAccount,
+  isUpiCapableAccount,
+} from "@/services/shared";
 
 export interface SettlementSavedResult {
   personName: string;
@@ -79,28 +84,15 @@ function SettlementFormContent({
 }: Omit<SettlementFormSheetProps, "open">) {
   const activeAccounts = accounts.filter((a) => a.isActive);
   const activePeople = people.filter((p) => p.isActive);
-  const cashAccount = activeAccounts.find(
-    (a) => a.slug === "cash" || a.type === "CASH"
-  );
-  const nonCashAccounts = activeAccounts.filter(
-    (a) => a.slug !== "cash" && a.type !== "CASH"
-  );
+  const cashAccount = activeAccounts.find((a) => isCashSettlementAccount(a));
+  const upiAccounts = activeAccounts.filter((a) => isUpiCapableAccount(a));
 
   const [personId, setPersonId] = useState(
     defaultPersonId ?? activePeople[0]?.id ?? ""
   );
   const [direction, setDirection] = useState<"RECEIVED" | "PAID">(defaultDirection);
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "UPI">("CASH");
-  const [accountId, setAccountId] = useState(() => {
-    if (defaultDirection === "RECEIVED" && cashAccount) {
-      return cashAccount.id;
-    }
-    return (
-      activeAccounts.find((a) => a.slug === "sbi")?.id ??
-      activeAccounts[0]?.id ??
-      ""
-    );
-  });
+  const [accountId, setAccountId] = useState(() => cashAccount?.id ?? "");
   const [amountRupees, setAmountRupees] = useState(
     defaultAmountPaise && defaultAmountPaise > 0
       ? paiseToDecimalString(defaultAmountPaise)
@@ -114,18 +106,10 @@ function SettlementFormContent({
   function handleDirectionChange(nextDir: "RECEIVED" | "PAID") {
     setDirection(nextDir);
     setError(null);
-    if (nextDir === "RECEIVED") {
-      if (paymentMethod === "CASH" && cashAccount) {
-        setAccountId(cashAccount.id);
-      } else if (paymentMethod === "UPI" && accountId === cashAccount?.id) {
-        setAccountId("");
-      }
-    } else if (!accountId) {
-      setAccountId(
-        activeAccounts.find((a) => a.slug === "sbi")?.id ??
-          activeAccounts[0]?.id ??
-          ""
-      );
+    if (paymentMethod === "CASH") {
+      setAccountId(cashAccount?.id ?? "");
+    } else if (!upiAccounts.some((a) => a.id === accountId)) {
+      setAccountId("");
     }
   }
 
@@ -133,16 +117,13 @@ function SettlementFormContent({
     setPaymentMethod(method);
     setError(null);
     if (method === "CASH") {
+      // Clear any previously selected UPI account and bind directly to Cash
       setAccountId(cashAccount?.id ?? "");
-    } else if (!accountId || accountId === cashAccount?.id) {
+    } else {
+      // Clear Cash selection and require explicit UPI account selection
       setAccountId("");
     }
   }
-
-  const accountOptions =
-    direction === "RECEIVED" && paymentMethod === "UPI"
-      ? nonCashAccounts
-      : activeAccounts;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -152,28 +133,28 @@ function SettlementFormContent({
       setError("Select a person.");
       return;
     }
-    if (!accountId) {
-      setError(
-        direction === "RECEIVED" && paymentMethod === "UPI"
-          ? "Select the receiving account for UPI (PhonePe Wallet, SBI, or Airtel Account)."
-          : "Select an account."
-      );
-      return;
-    }
-    if (
-      direction === "RECEIVED" &&
-      paymentMethod === "UPI" &&
-      cashAccount &&
-      accountId === cashAccount.id
-    ) {
-      setError(
-        "UPI repayments must go into PhonePe Wallet, SBI, or Airtel Account (not Cash)."
-      );
-      return;
-    }
     if (!amountRupees.trim()) {
       setError("Enter a settlement amount.");
       return;
+    }
+
+    const resolvedAccountId =
+      paymentMethod === "CASH" ? cashAccount?.id ?? "" : accountId;
+
+    if (paymentMethod === "CASH") {
+      if (!cashAccount) {
+        setError("Cash account is unavailable or archived.");
+        return;
+      }
+    } else {
+      if (!resolvedAccountId) {
+        setError("Select a UPI-capable account (SBI or PhonePe Wallet).");
+        return;
+      }
+      if (!upiAccounts.some((a) => a.id === resolvedAccountId)) {
+        setError("Selected account is not allowed for UPI settlements.");
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -184,8 +165,8 @@ function SettlementFormContent({
         body: JSON.stringify({
           personId,
           direction,
-          accountId,
-          ...(direction === "RECEIVED" ? { paymentMethod } : {}),
+          accountId: resolvedAccountId,
+          paymentMethod,
           amountRupees: amountRupees.trim(),
           occurredAt,
           note: note.trim() || null,
@@ -224,6 +205,8 @@ function SettlementFormContent({
       setSubmitting(false);
     }
   }
+
+  const accountLabel = direction === "RECEIVED" ? "RECEIVED INTO" : "PAID FROM";
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-lg" noValidate>
@@ -300,67 +283,84 @@ function SettlementFormContent({
         </div>
       </label>
 
-      {direction === "RECEIVED" ? (
-        <div className="flex flex-col gap-xs">
-          <span className="font-label text-label-xs uppercase text-text-secondary">
-            PAYMENT METHOD
-          </span>
-          <div
-            role="tablist"
-            aria-label="Repayment method"
-            className="grid grid-cols-2 gap-xs bg-surface-raised border border-border rounded p-xs"
+      <div className="flex flex-col gap-xs">
+        <span className="font-label text-label-xs uppercase text-text-secondary">
+          PAYMENT METHOD
+        </span>
+        <div
+          role="tablist"
+          aria-label="Repayment method"
+          className="grid grid-cols-2 gap-xs bg-surface-raised border border-border rounded p-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={paymentMethod === "CASH"}
+            onClick={() => handlePaymentMethodChange("CASH")}
+            className={
+              paymentMethod === "CASH"
+                ? "min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 text-on-surface font-label text-label-sm font-medium"
+                : "min-h-[44px] rounded-sm text-text-secondary font-label text-label-sm"
+            }
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={paymentMethod === "CASH"}
-              onClick={() => handlePaymentMethodChange("CASH")}
-              className={
-                paymentMethod === "CASH"
-                  ? "min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 text-on-surface font-label text-label-sm font-medium"
-                  : "min-h-[44px] rounded-sm text-text-secondary font-label text-label-sm"
-              }
-            >
-              Cash
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={paymentMethod === "UPI"}
-              onClick={() => handlePaymentMethodChange("UPI")}
-              className={
-                paymentMethod === "UPI"
-                  ? "min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 text-on-surface font-label text-label-sm font-medium"
-                  : "min-h-[44px] rounded-sm text-text-secondary font-label text-label-sm"
-              }
-            >
-              UPI
-            </button>
-          </div>
+            Cash
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={paymentMethod === "UPI"}
+            onClick={() => handlePaymentMethodChange("UPI")}
+            className={
+              paymentMethod === "UPI"
+                ? "min-h-[44px] rounded-sm bg-surface-hover border border-strong-accent/50 text-on-surface font-label text-label-sm font-medium"
+                : "min-h-[44px] rounded-sm text-text-secondary font-label text-label-sm"
+            }
+          >
+            UPI
+          </button>
         </div>
-      ) : null}
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
-        <label className="flex flex-col gap-xs">
-          <span className="font-label text-label-xs uppercase text-text-secondary">
-            {direction === "RECEIVED" ? "RECEIVED INTO" : "PAID FROM"}
-          </span>
-          <select
-            value={accountId}
-            onChange={(e) => setAccountId(e.target.value)}
-            aria-label={direction === "RECEIVED" ? "Received into account" : "Paid from account"}
-            className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
-          >
-            {direction === "RECEIVED" && paymentMethod === "UPI" ? (
+        {paymentMethod === "CASH" ? (
+          <div className="flex flex-col gap-xs">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              {accountLabel}
+            </span>
+            <div
+              aria-label={
+                direction === "RECEIVED"
+                  ? "Received into account (Cash)"
+                  : "Paid from account (Cash)"
+              }
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface min-h-[44px] flex items-center justify-between gap-sm"
+            >
+              <span className="font-medium">{cashAccount?.name ?? "Cash (Archived)"}</span>
+              <MaterialIcon name="lock" size={16} className="text-text-secondary shrink-0" />
+            </div>
+          </div>
+        ) : (
+          <label className="flex flex-col gap-xs">
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              {accountLabel}
+            </span>
+            <select
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              aria-label={
+                direction === "RECEIVED" ? "Received into account" : "Paid from account"
+              }
+              className="bg-surface-raised border border-border rounded px-md py-md text-body-sm text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px]"
+            >
               <option value="">Select UPI account…</option>
-            ) : null}
-            {accountOptions.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </label>
+              {upiAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <label className="flex flex-col gap-xs">
           <span className="font-label text-label-xs uppercase text-text-secondary">

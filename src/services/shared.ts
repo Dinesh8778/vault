@@ -364,3 +364,51 @@ export function planFifoSettlementAllocations(
     totalPendingAfterPaise: totalPendingBeforePaise - settlementAmountPaise,
   };
 }
+
+export interface SettlementAccountTarget {
+  id: string;
+  name: string;
+  slug: string;
+  type: "BANK" | "CASH" | "WALLET" | "TELECOM";
+  isActive: boolean;
+}
+
+export function isCashSettlementAccount(
+  account: Pick<SettlementAccountTarget, "type" | "slug">
+): boolean {
+  return account.type === "CASH" || account.slug === "cash";
+}
+
+export function isUpiCapableAccount(account: SettlementAccountTarget): boolean {
+  if (!account.isActive) return false;
+  if (isCashSettlementAccount(account)) return false;
+  return account.type === "BANK" || account.type === "WALLET";
+}
+
+export function validateSettlementAccountForMethod(params: {
+  account: SettlementAccountTarget;
+  paymentMethod?: "CASH" | "UPI";
+}): void {
+  const { account, paymentMethod } = params;
+  if (!account.isActive) {
+    throw new ServiceError(
+      400,
+      "ACCOUNT_INACTIVE",
+      `Account "${account.name}" is archived.`
+    );
+  }
+  if (paymentMethod === "CASH" && !isCashSettlementAccount(account)) {
+    throw new ServiceError(
+      400,
+      "CASH_ACCOUNT_REQUIRED",
+      "Cash settlements must use the Cash account."
+    );
+  }
+  if (paymentMethod === "UPI" && !isUpiCapableAccount(account)) {
+    throw new ServiceError(
+      400,
+      "UPI_ACCOUNT_REQUIRED",
+      "Select an active UPI-capable account (SBI or PhonePe Wallet) for UPI settlements."
+    );
+  }
+}
