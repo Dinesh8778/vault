@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -24,9 +25,14 @@ export function MobileTopBar({
   return (
     <header className="sticky top-0 z-20 bg-background border-b border-border px-md py-md flex md:hidden items-center justify-between gap-xs">
       <div className="flex items-center gap-xs shrink-0">
-        <span className="font-headline text-headline-md text-on-background tracking-tight">
+        <Link
+          href="/"
+          prefetch={false}
+          aria-label="Go to VAULT overview"
+          className="inline-flex items-center min-h-[44px] min-w-[44px] px-xs -mx-xs rounded font-headline text-headline-md text-on-background tracking-tight hover:text-strong-accent hover:bg-surface-hover transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2"
+        >
           VAULT
-        </span>
+        </Link>
         <Badge variant="info">INR</Badge>
       </div>
 

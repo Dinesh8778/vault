@@ -43,10 +43,9 @@ export const VAULT_NAV_ITEMS: ReadonlyArray<VaultNavItem> = [
   {
     id: "trips",
     label: "Trips & Events",
-    href: "#trips",
+    href: "/trips",
     icon: "commute",
-    enabled: false,
-    phaseHint: "Phase 4",
+    enabled: true,
   },
   {
     id: "settings",

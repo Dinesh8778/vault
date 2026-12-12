@@ -26,13 +26,22 @@ export function DesktopSidebar({
         className="hidden md:flex lg:hidden w-[68px] shrink-0 bg-surface border-r border-border py-lg flex-col items-center justify-between min-h-screen sticky top-0 h-screen"
       >
         <div className="flex flex-col items-center gap-lg">
+          <Link
+            href="/"
+            prefetch={false}
+            aria-label="Go to VAULT overview"
+            className="w-11 h-11 rounded bg-surface-raised border border-border font-headline text-label-md text-on-surface flex items-center justify-center hover:bg-surface-hover hover:border-strong-accent/50 transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2"
+          >
+            V.
+          </Link>
+
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Expand navigation drawer"
-            className="w-11 h-11 rounded bg-surface-raised border border-border font-headline text-label-md text-on-surface flex items-center justify-center hover:bg-surface-hover transition-colors duration-state-change"
+            className="w-11 h-11 rounded text-text-secondary hover:bg-surface-hover hover:text-on-surface flex items-center justify-center transition-colors duration-state-change"
           >
-            V.
+            <MaterialIcon name="menu" size={20} />
           </button>
 
           <nav aria-label="Compact navigation" className="flex flex-col gap-sm">
@@ -134,28 +143,34 @@ function SidebarContent({
   return (
     <>
       <div className="flex flex-col gap-xl">
-        <div className="px-sm pt-xs flex flex-col gap-xs">
-          <div className="flex items-center justify-between">
-            <span className="font-headline text-headline-md text-on-surface tracking-tight">
-              VAULT
-            </span>
-            <div className="flex items-center gap-sm">
-              <span className="w-2 h-2 rounded-full bg-primary" aria-hidden="true" />
-              {onCloseDrawer ? (
-                <button
-                  type="button"
-                  onClick={onCloseDrawer}
-                  aria-label="Close menu"
-                  className="w-11 h-11 rounded inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
-                >
-                  <MaterialIcon name="close" size={18} />
-                </button>
-              ) : null}
+        <div className="px-sm pt-xs flex items-start justify-between gap-sm">
+          <Link
+            href="/"
+            prefetch={false}
+            onClick={onCloseDrawer}
+            aria-label="Go to VAULT overview"
+            className="flex-1 flex flex-col gap-xs rounded p-xs -m-xs hover:bg-surface-hover transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-strong-accent focus-visible:outline-offset-2 min-h-[44px] justify-center"
+          >
+            <div className="flex items-center justify-between gap-sm">
+              <span className="font-headline text-headline-md text-on-surface tracking-tight">
+                VAULT
+              </span>
+              <span className="w-2 h-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
             </div>
-          </div>
-          <span className="font-label text-label-xs uppercase text-text-secondary">
-            PERSONAL FINANCE SYSTEM
-          </span>
+            <span className="font-label text-label-xs uppercase text-text-secondary">
+              PERSONAL FINANCE SYSTEM
+            </span>
+          </Link>
+          {onCloseDrawer ? (
+            <button
+              type="button"
+              onClick={onCloseDrawer}
+              aria-label="Close menu"
+              className="w-11 h-11 shrink-0 rounded inline-flex items-center justify-center text-text-secondary hover:text-on-surface"
+            >
+              <MaterialIcon name="close" size={18} />
+            </button>
+          ) : null}
         </div>
 
         <nav aria-label="Primary navigation" className="flex flex-col gap-xs">

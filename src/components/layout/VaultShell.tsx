@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import type { AccountWithBalanceDTO } from "@/services/accounts.service";
@@ -41,6 +41,17 @@ export function VaultShell({
   children,
 }: VaultShellProps) {
   const router = useRouter();
+  const pathname = usePathname();
+
+  const resolvedActiveNavId = (() => {
+    if (pathname === "/") return "overview";
+    if (pathname.startsWith("/transactions")) return "transactions";
+    if (pathname.startsWith("/accounts")) return "accounts";
+    if (pathname.startsWith("/settlements")) return "settlements";
+    if (pathname.startsWith("/trips")) return "trips";
+    if (pathname.startsWith("/settings")) return "settings";
+    return activeNavId;
+  })();
   const [locking, setLocking] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [fetchedAccounts, setFetchedAccounts] = useState<AccountWithBalanceDTO[]>([]);
@@ -104,7 +115,7 @@ export function VaultShell({
   return (
     <div className="min-h-screen flex bg-background text-on-background">
       <DesktopSidebar
-        activeId={activeNavId}
+        activeId={resolvedActiveNavId}
         onLockVault={handleLockVault}
         locking={locking}
       />
@@ -135,7 +146,7 @@ export function VaultShell({
       </div>
 
       <MobileBottomNav
-        activeId={activeNavId}
+        activeId={resolvedActiveNavId}
         onQuickAdd={() => void handleOpenQuickAdd()}
         onLockVault={handleLockVault}
         locking={locking}
