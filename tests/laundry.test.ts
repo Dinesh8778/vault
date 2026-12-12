@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TRANSACTION_TYPES } from "@/lib/constants";
 import { prisma } from "@/lib/db";
+import { ensureLaundryCategories } from "@/services/categories.service";
 import { createSettlementSchema } from "@/lib/validation/settlements";
 import { createTransactionSchema } from "@/lib/validation/transactions";
 import {
@@ -36,6 +37,32 @@ const CASH: BalanceAccountRecord = {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+it("reuses the winning laundry rows when concurrent first loads race", async () => {
+  const rows = new Map<string, { id: string; slug: string; parentId: string | null; isActive: boolean }>();
+  const category = {
+    findFirst: async () => null,
+    aggregate: async () => ({ _max: { sortOrder: null } }),
+    createMany: async ({ data: [row], skipDuplicates }: {
+      data: { slug: string; parentId: string | null; isActive: boolean }[];
+      skipDuplicates: boolean;
+    }) => {
+      expect(skipDuplicates).toBe(true);
+      if (rows.has(row.slug)) return { count: 0 };
+      rows.set(row.slug, { ...row, id: crypto.randomUUID() });
+      return { count: 1 };
+    },
+    findUniqueOrThrow: async ({ where }: { where: { slug: string } }) => rows.get(where.slug),
+  };
+  const client = { category } as unknown as typeof prisma;
+  const [first, second] = await Promise.all([
+    ensureLaundryCategories(client),
+    ensureLaundryCategories(client),
+  ]);
+  expect(second).toEqual(first);
+  expect(rows.size).toBe(2);
+  expect(rows.get("laundry-commercial-washing-machine")?.parentId).toBe(first.categoryId);
 });
 
 describe("Expense Modes: 'I paid' vs 'I paid for someone else' (₹0 self-share)", () => {

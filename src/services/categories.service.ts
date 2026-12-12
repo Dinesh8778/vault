@@ -309,92 +309,49 @@ export async function deleteCategory(
   return { deleted: true, id };
 }
 
-/**
- * Ensures the Laundry -> Commercial Washing Machine EXPENSE hierarchy exists
- * without creating duplicate categories if already present under slug or name.
- */
+async function ensureLaundryEntry(
+  client: PrismaClient,
+  parentId: string | null,
+  baseSlug: string,
+  name: string
+): Promise<Category> {
+  let entry = await client.category.findFirst({
+    where: {
+      parentId,
+      OR: [{ slug: baseSlug }, { name: { equals: name, mode: "insensitive" } }],
+    },
+  });
+
+  if (!entry) {
+    const { _max } = await client.category.aggregate({
+      where: { parentId },
+      _max: { sortOrder: true },
+    });
+
+    // Login can trigger concurrent page and API reads. Let the unique index
+    // select one creator and reuse that row when another request wins.
+    for (let suffix = 1; ; suffix++) {
+      const slug = suffix === 1 ? baseSlug : `${baseSlug}-${suffix}`;
+      await client.category.createMany({
+        data: [{ slug, name, kind: "EXPENSE", parentId, isActive: true, sortOrder: (_max.sortOrder ?? 0) + 1 }],
+        skipDuplicates: true,
+      });
+      const candidate = await client.category.findUniqueOrThrow({ where: { slug } });
+      if (candidate.parentId === parentId &&
+          (slug === baseSlug || candidate.name.toLowerCase() === name.toLowerCase())) {
+        entry = candidate;
+        break;
+      }
+    }
+  }
+  if (entry.isActive) return entry;
+  return client.category.update({ where: { id: entry.id }, data: { isActive: true } });
+}
+
 export async function ensureLaundryCategories(
   client: PrismaClient = prisma
 ): Promise<{ categoryId: string; subcategoryId: string }> {
-  let parent = await client.category.findFirst({
-    where: {
-      parentId: null,
-      OR: [
-        { slug: LAUNDRY_CATEGORY_SLUG },
-        { name: { equals: LAUNDRY_CATEGORY_NAME, mode: "insensitive" } },
-      ],
-    },
-  });
-
-  if (!parent) {
-    const maxSort = await client.category.aggregate({
-      where: { parentId: null },
-      _max: { sortOrder: true },
-    });
-    let slug = LAUNDRY_CATEGORY_SLUG;
-    let suffix = 2;
-    while (
-      await client.category.findUnique({ where: { slug }, select: { id: true } })
-    ) {
-      slug = `${LAUNDRY_CATEGORY_SLUG}-${suffix}`;
-      suffix += 1;
-    }
-    parent = await client.category.create({
-      data: {
-        slug,
-        name: LAUNDRY_CATEGORY_NAME,
-        kind: "EXPENSE",
-        parentId: null,
-        isActive: true,
-        sortOrder: (maxSort._max.sortOrder ?? 0) + 1,
-      },
-    });
-  } else if (!parent.isActive) {
-    parent = await client.category.update({
-      where: { id: parent.id },
-      data: { isActive: true },
-    });
-  }
-
-  let sub = await client.category.findFirst({
-    where: {
-      parentId: parent.id,
-      OR: [
-        { slug: LAUNDRY_SUBCATEGORY_SLUG },
-        { name: { equals: LAUNDRY_SUBCATEGORY_NAME, mode: "insensitive" } },
-      ],
-    },
-  });
-
-  if (!sub) {
-    const maxSubSort = await client.category.aggregate({
-      where: { parentId: parent.id },
-      _max: { sortOrder: true },
-    });
-    let subSlug = LAUNDRY_SUBCATEGORY_SLUG;
-    let suffix = 2;
-    while (
-      await client.category.findUnique({ where: { slug: subSlug }, select: { id: true } })
-    ) {
-      subSlug = `${LAUNDRY_SUBCATEGORY_SLUG}-${suffix}`;
-      suffix += 1;
-    }
-    sub = await client.category.create({
-      data: {
-        slug: subSlug,
-        name: LAUNDRY_SUBCATEGORY_NAME,
-        kind: "EXPENSE",
-        parentId: parent.id,
-        isActive: true,
-        sortOrder: (maxSubSort._max.sortOrder ?? 0) + 1,
-      },
-    });
-  } else if (!sub.isActive) {
-    sub = await client.category.update({
-      where: { id: sub.id },
-      data: { isActive: true },
-    });
-  }
-
+  const parent = await ensureLaundryEntry(client, null, LAUNDRY_CATEGORY_SLUG, LAUNDRY_CATEGORY_NAME);
+  const sub = await ensureLaundryEntry(client, parent.id, LAUNDRY_SUBCATEGORY_SLUG, LAUNDRY_SUBCATEGORY_NAME);
   return { categoryId: parent.id, subcategoryId: sub.id };
 }
