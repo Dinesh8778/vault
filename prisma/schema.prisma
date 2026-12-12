@@ -5,7 +5,7 @@ generator client {
 datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")
-  directUrl = env("DATABASE_URL_UNPOOLED")
+  directUrl = env("DIRECT_URL")
 }
 
 enum AccountType {
@@ -82,7 +82,7 @@ model VaultSettings {
   id                  String   @id @default("default")
   monthlyReservePaise BigInt   @default(0) @db.BigInt
   createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  updatedAt           DateTime @default(now()) @updatedAt
 }
 
 model AccountAdjustment {
@@ -92,7 +92,7 @@ model AccountAdjustment {
   note        String
   occurredAt  DateTime
   createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime @default(now()) @updatedAt
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
 

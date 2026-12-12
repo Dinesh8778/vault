@@ -18,7 +18,7 @@ function createPrismaClient(): PrismaClient {
   const databaseUrl = resolveNeonPooledDatabaseUrl();
   return new PrismaClient({
     ...(databaseUrl ? { datasources: { db: { url: databaseUrl } } } : {}),
-    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : [],
   });
 }
 

@@ -29,7 +29,7 @@ export default async function AccountsPage() {
         listAllAccountAdjustments(),
       ]);
     } catch (error) {
-      console.error("Failed to load Accounts page:", error);
+      console.error("Failed to load Accounts page.", process.env.NODE_ENV === "development" ? error : "");
     }
   }
 

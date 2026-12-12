@@ -26,7 +26,7 @@ jobs:
       - name: Run logical backup + restore verification + CSV recovery check
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL || secrets.DATABASE_URL_UNPOOLED }}
         run: npm run backup:db -- --verify-restore
 
       - name: Upload encrypted-at-rest GitHub artifact

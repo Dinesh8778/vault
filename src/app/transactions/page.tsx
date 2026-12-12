@@ -50,7 +50,7 @@ export default async function TransactionsPage() {
       categories = catRes;
       people = pplRes;
     } catch (error) {
-      console.error("Failed to load Transactions page:", error);
+      console.error("Failed to load Transactions page.", process.env.NODE_ENV === "development" ? error : "");
     }
   }
 

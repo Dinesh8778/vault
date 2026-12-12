@@ -24,7 +24,8 @@ cp .env.example .env
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | Yes (for DB) | Neon or local PostgreSQL connection string (`postgresql://...?sslmode=require`). |
+| `DATABASE_URL` | Yes | Pooled Neon runtime connection with TLS. |
+| `DIRECT_URL` | Yes | Matching direct connection for Prisma migrations. |
 | `VAULT_OWNER_NAME` | No | Owner display name (defaults to `Dinesh`). |
 | `VAULT_OWNER_INITIALS` | No | Avatar monogram shown in header (defaults to `DK`). |
 | `VAULT_PASSWORD_HASH` | Yes (for login) | Bcrypt hash of the owner passphrase. |
@@ -33,15 +34,7 @@ cp .env.example .env
 | `VAULT_LOGIN_RATE_LIMIT_MAX` | No | Max failed unlock attempts per window (defaults to `5`). |
 | `VAULT_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | No | Rate-limit window in seconds (defaults to `900`). |
 
-Generate credentials locally with Node.js:
-
-```bash
-# Generate VAULT_SESSION_SECRET
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-
-# Generate VAULT_PASSWORD_HASH
-node -e "const bcrypt = require('bcryptjs'); console.log(bcrypt.hashSync('your-passphrase', 12));"
-```
+See [the production checklist](docs/DEPLOY.md) for credential handling. Use a separate development branch for local setup. Remove blank optional entries or fill them in.
 
 ---
 
@@ -50,12 +43,12 @@ node -e "const bcrypt = require('bcryptjs'); console.log(bcrypt.hashSync('your-p
 1. Install dependencies:
 
 ```bash
-npm install
+npm ci
 ```
 
 2. Configure `.env` using the values above.
 
-3. Generate the Prisma client and apply the initial PostgreSQL migration to Neon / PostgreSQL:
+3. Generate the Prisma client and apply migrations only to a new, isolated development database:
 
 ```bash
 npx prisma generate
@@ -162,7 +155,7 @@ npm run merge:expenses -- --apply --file=./data/Expenses.xlsx
      neon snapshots create --project-id sparkling-snow-33626767 --branch production --name pre-change
      ```
 2. **Automated Daily Logical Backups + Restore Verification**:
-   - [`.github/workflows/daily-backup.yml`](.github/workflows/daily-backup.yml) runs `npm run backup:db -- --verify-restore` daily (`03:00 IST`) when `DATABASE_URL` and `DATABASE_URL_UNPOOLED` are configured in GitHub Repository Secrets. It uploads the `/backups/` folder as a GitHub Actions artifact (encrypted at rest by GitHub, 14-day retention) without committing dumps to Git — **keep the GitHub repository private**.
+   - [`.github/workflows/daily-backup.yml`](.github/workflows/daily-backup.yml) runs `npm run backup:db -- --verify-restore` daily (`03:00 IST`) when `DATABASE_URL` and `DIRECT_URL` are configured in GitHub Repository Secrets. It uploads the `/backups/` folder as a GitHub Actions artifact (encrypted at rest by GitHub, 14-day retention) without committing dumps to Git — **keep the GitHub repository private**.
    - Run locally anytime to generate a SHA-256 verified JSON backup + CSV recovery file (`db:backup` is an alias for `backup:db`):
      ```bash
      npm run backup:db -- --verify-restore
@@ -177,16 +170,4 @@ npm run merge:expenses -- --apply --file=./data/Expenses.xlsx
 
 ### Vercel Production Deployment
 
-1. Connect the GitHub repository (`Dinesh8778/vault`) in Vercel (or run `npx vercel@latest --prod` after `npx vercel login`).
-2. Configure **Build Command**: `npx prisma migrate deploy && npm run build` (or run `npx prisma migrate deploy` securely before/during release).
-3. Configure **Production Environment Variables** in Vercel:
-   - `DATABASE_URL` (Neon pooled URL)
-   - `DATABASE_URL_UNPOOLED` (Neon direct URL for migrations)
-   - `VAULT_OWNER_NAME`
-   - `VAULT_OWNER_INITIALS`
-   - `VAULT_PASSWORD_HASH` (bcrypt hash)
-   - `VAULT_SESSION_SECRET` (32+ random characters)
-   - `VAULT_SESSION_TTL_SECONDS` (e.g., `604800`)
-4. Verify live endpoints after deployment:
-   - `GET /api/health` returns `{ "status": "ok", "database": "connected" }`
-   - Unlock via `/login`, create/edit a transaction, inspect `/accounts` + `/settlements`, and download CSV via `/api/transactions/export`.
+Follow the [production environment and release checklist](docs/DEPLOY.md). Use the Next.js preset and the default npm build. Keep migration application separate from builds and previews.

@@ -53,7 +53,7 @@ export default async function SettlementsPage() {
       accounts = accRes.accounts;
       advancesSummary = advRes;
     } catch (error) {
-      console.error("Failed to load Settlements page:", error);
+      console.error("Failed to load Settlements page.", process.env.NODE_ENV === "development" ? error : "");
     }
   }
 

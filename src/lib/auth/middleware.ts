@@ -22,7 +22,11 @@ function parseCookieValue(cookieHeader: string | null, name: string): string | n
     if (idx === -1) continue;
     const key = pair.slice(0, idx).trim();
     if (key === name) {
-      return decodeURIComponent(pair.slice(idx + 1).trim());
+      try {
+        return decodeURIComponent(pair.slice(idx + 1).trim());
+      } catch {
+        return null;
+      }
     }
   }
   return null;
@@ -41,12 +45,12 @@ export async function authenticateRequest(
   let secret: string;
   try {
     secret = getRequiredSessionSecret();
-  } catch (error) {
+  } catch {
     return {
       ok: false,
       status: 500,
       code: "AUTH_MISCONFIGURED",
-      message: error instanceof Error ? error.message : "Authentication is not configured.",
+      message: "Authentication is not configured.",
     };
   }
 

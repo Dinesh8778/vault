@@ -1,15 +1,8 @@
 import { z } from "zod";
 
 const serverEnvSchema = z.object({
-  DATABASE_URL: z.string().min(1).optional(),
-  DATABASE_URL_UNPOOLED: z.string().min(1).optional(),
-  NEON_BRANCH: z.string().min(1).optional(),
-  NEON_BRANCH_ID: z.string().min(1).optional(),
-  NEON_FUNCTION_HOST_SUFFIX: z.string().min(1).optional(),
   VAULT_OWNER_NAME: z.string().min(1).default("Dinesh"),
   VAULT_OWNER_INITIALS: z.string().min(1).max(4).default("DK"),
-  VAULT_PASSWORD_HASH: z.string().optional(),
-  VAULT_SESSION_SECRET: z.string().optional(),
   VAULT_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 7),
   VAULT_LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
   VAULT_LOGIN_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
@@ -17,8 +10,11 @@ const serverEnvSchema = z.object({
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
-export function getServerEnv(): ServerEnv {
-  return serverEnvSchema.parse(process.env);
+export function getServerEnv(env: Record<string, string | undefined> = process.env): ServerEnv {
+  const options = Object.fromEntries(
+    Object.keys(serverEnvSchema.shape).map((key) => [key, env[key] || undefined])
+  );
+  return serverEnvSchema.parse(options);
 }
 
 export function getRequiredSessionSecret(): string {

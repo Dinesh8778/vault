@@ -1,106 +1,58 @@
-# VAULT Deployment Guide (Vercel + Neon PostgreSQL)
+# VAULT production checklist
 
-This guide lists the required Vercel environment variables and the exact manual order of operations for running `prisma migrate deploy` before deploying VAULT.
+Use the Next.js preset at the repository root, Node.js 24.x, `npm ci` with development dependencies, and `npm run build`. Clear any Vercel build override that applies migrations. The build validates configuration, generates Prisma Client and builds Next.js. It does not migrate, seed or import data. Disable automatic production promotion until the release checks below have passed.
 
----
+## Vercel Production environment
 
-## 1. Required Vercel Environment Variables
+Set the following keys in **Project Settings > Environment Variables > Production**. Store credentials as sensitive values. Keep Preview and Development on separate Neon branches with independent credentials and session secrets. Never prefix credentials with `NEXT_PUBLIC_`.
 
-Configure these in **Vercel Project Settings -> Environment Variables** (Production scope):
+| Key | Requirement |
+| --- | --- |
+| `DATABASE_URL` | Required. Use the Neon PostgreSQL pooled runtime URL with a `-pooler` hostname and TLS. |
+| `DIRECT_URL` | Required for the build check and Prisma CLI. Use the direct TLS URL for the same endpoint, port, database and schema. Do not use the pooled address. The Neon integration may call the direct value `DATABASE_URL_UNPOOLED`. Map it to `DIRECT_URL` explicitly. |
+| `VAULT_PASSWORD_HASH` | Required. Store the owner's bcrypt hash, never the passphrase. Use cost 12 when generating a new hash. Paste the raw hash in Vercel without quotes. Escape every dollar sign as `\$` in local Next.js dotenv files. |
+| `VAULT_SESSION_SECRET` | Required. Generate at least 32 random bytes with a secure generator and store the hex or base64 string. The minimum accepted length is 32 characters. Changing this value invalidates existing sessions. |
+| `VERCEL_SUPPORT_LARGE_REQUEST_BODY` | Set to `1` in Vercel Production to preserve uploads up to 10 MiB. Also verify the platform requirements below. |
+| `VAULT_OWNER_NAME`, `VAULT_OWNER_INITIALS` | Optional. Defaults are Dinesh and DK. Initials must be 1 to 4 characters. These fields are visible on the login page. |
+| `VAULT_SESSION_TTL_SECONDS` | Optional positive integer. Defaults to 604800 seconds. |
+| `VAULT_LOGIN_RATE_LIMIT_MAX`, `VAULT_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | Optional positive integers. Defaults are 5 failed attempts per IP in 900 seconds. |
 
-| Variable | Required | Notes |
-| --- | --- | --- |
-| `DATABASE_URL` | **Yes** | Neon **pooled** connection string (`-pooler` hostname, `?sslmode=require`). Used by Next.js runtime API route handlers and Server Components. |
-| `DATABASE_URL_UNPOOLED` | **Yes** | Neon **direct (unpooled)** connection string (no `-pooler`). Used by `prisma migrate deploy` and `pg_dump`. |
-| `VAULT_PASSWORD_HASH` | **Yes** | Bcrypt hash of the owner passphrase (`$2a$` / `$2b$` prefix). Never set this in any `NEXT_PUBLIC_*` variable. |
-| `VAULT_SESSION_SECRET` | **Yes** | Random HMAC-SHA256 signing secret, **minimum 32 characters** (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). |
-| `VAULT_OWNER_NAME` | Optional | Owner display name (defaults to `Dinesh`). |
-| `VAULT_OWNER_INITIALS` | Optional | 1–4 character header monogram (defaults to `DK`). |
-| `VAULT_SESSION_TTL_SECONDS` | Optional | Cookie/Bearer session lifetime in seconds (defaults to `604800` = 7 days). |
-| `VAULT_LOGIN_RATE_LIMIT_MAX` | Optional | Max failed login attempts per IP window (defaults to `5`). |
-| `VAULT_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | Optional | Login rate-limit window in seconds (defaults to `900` = 15 minutes). |
+No email, application URL, external file storage, Neon CLI metadata or external rate-limit credentials are used by the app. File processing uses ExcelJS. The scheduled GitHub backup uses separate repository secrets. See [backup and recovery](BACKUP.md).
 
-Optional Neon metadata (populated when linking via Neon CLI):
-- `NEON_BRANCH` (e.g., `production`)
-- `NEON_BRANCH_ID`
-- `NEON_FUNCTION_HOST_SUFFIX`
+- [ ] Confirm Fluid compute and Performance memory (4 GB, Pro or Enterprise) before enabling the [large request body beta](https://vercel.com/docs/functions/limitations#request-body-size). The default 4.5 MB limit cannot carry a 10 MiB workbook. The opt-in enables 20 MiB. Next.js buffers up to 16 MiB for multipart and base64 overhead. Test a near-limit synthetic workbook using **Inspect** in an isolated preview.
+- [ ] Consider a shared login rate limit for `POST /api/auth/login` in Vercel Firewall or at the trusted proxy. VAULT's failed-attempt counters are in memory per running instance and reset on restart. An upstream request limit also counts successful requests.
+- [ ] Confirm the Vercel project, team, production branch, environment scope and current build settings. Check that the linked project points to this private repository. Keep all local reports, screenshots and exports out of uploads.
 
-> Security note: **Do not** prefix any secret or database URL with `NEXT_PUBLIC_`. Client components never import `@/lib/db` or `@/lib/env`.
+## Release checks
 
----
+Run in a trusted shell with the target environment supplied securely. `npm run check:env` reads variables like Next.js, including `.env.local`. Prisma 6 CLI reads the shell or `.env`. When using only `.env.local`, load just the connection settings into a fresh PowerShell session for Prisma first.
 
-## 2. Exact Order of Steps for Running `prisma migrate deploy` by Hand
+```powershell
+foreach ($line in Get-Content -LiteralPath .env.local) {
+  if ($line -match '^(DATABASE_URL|DIRECT_URL)=(.+)$') {
+    [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"').Trim("'"), 'Process')
+  }
+}
+```
 
-Run migrations manually against your target Neon branch **before** shipping new application code that expects updated columns/tables:
+- [ ] Review Git status, staged files and ignored private files. Confirm the intended branch and endpoint pair before contacting Neon. Keep credentials out of shell history and release logs.
+- [ ] Stop on any nonzero exit code. Check the production settings separately from the local build. A local pass cannot establish what is configured remotely.
 
-1. **Take a pre-migration backup snapshot of the target branch**:
+```sh
+npm ci
+npm run check:env
+npx prisma validate
+npx prisma generate
+npx prisma migrate status
+npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+npm run lint
+npm run typecheck
+npm test
+npm audit
+npm run build
+```
 
-   ```bash
-   neon snapshots create --project-id sparkling-snow-33626767 --branch production --name pre-migrate-$(date -u +%Y%m%d%H%M)
-   ```
-
-   *(Optionally also run `npm run backup:db` against the branch so a local dated dump exists in `/backups/`.)*
-
-2. **Test the migration on the `dev` branch first**:
-
-   ```bash
-   # Fetch dev connection strings
-   export DATABASE_URL="$(neon connection-string dev --project-id sparkling-snow-33626767 --pooled)"
-   export DATABASE_URL_UNPOOLED="$(neon connection-string dev --project-id sparkling-snow-33626767)"
-
-   npx prisma migrate status
-   npx prisma migrate deploy
-   ```
-
-3. **Verify application tests and build pass against `dev`**:
-
-   ```bash
-   npm run db:generate
-   npm run typecheck
-   npm run lint
-   npm run test
-   npm run build
-   ```
-
-4. **Export the target (`production`) unpooled and pooled connection strings explicitly in your shell** (so Prisma's `directUrl` uses `DATABASE_URL_UNPOOLED`):
-
-   PowerShell:
-
-   ```powershell
-   $env:DATABASE_URL = (neon connection-string production --project-id sparkling-snow-33626767 --pooled | Out-String).Trim()
-   $env:DATABASE_URL_UNPOOLED = (neon connection-string production --project-id sparkling-snow-33626767 | Out-String).Trim()
-   ```
-
-   Unix / macOS:
-
-   ```bash
-   export DATABASE_URL="$(neon connection-string production --project-id sparkling-snow-33626767 --pooled)"
-   export DATABASE_URL_UNPOOLED="$(neon connection-string production --project-id sparkling-snow-33626767)"
-   ```
-
-5. **Inspect pending migrations before applying**:
-
-   ```bash
-   npx prisma migrate status
-   ```
-
-   Confirm only expected folders from `prisma/migrations/` are listed as pending, and zero drift/failed migrations exist.
-
-6. **Apply pending migrations cleanly by hand**:
-
-   ```bash
-   npx prisma migrate deploy
-   ```
-
-7. **Confirm clean schema status after deployment**:
-
-   ```bash
-   npx prisma migrate status
-   ```
-
-   Verify it reports `Database schema is up to date!`.
-
-8. **Deploy the matching Vercel release & run smoke checks**:
-   - Trigger or push the Vercel deployment after `prisma migrate deploy` completes.
-   - Verify `GET /api/health` returns `200` with `{ "status": "ok", "database": "connected" }`.
-   - Verify `/login` -> `/` -> `/transactions` -> `/accounts` -> `/settlements` -> `/api/transactions/export`.
+- [ ] Require clean migration history and an empty schema diff. If changes are pending, stop the release, review the SQL, verify a backup and rehearse on an isolated branch. Apply only separately approved migrations with `npx prisma migrate deploy` through `DIRECT_URL` and repeat all checks. Never reset or seed production.
+- [ ] Run the built app locally with `npm start`. Verify protected page redirects, anonymous API rejection, owner login, session, secure cookie flags and logout. Check that static client assets contain no database or authentication credentials.
+- [ ] Release the verified revision only after the above checks pass. Confirm `/api/health` returns HTTP 200 **and** the JSON fields `status = ok` and `database = connected`. A degraded response can also return HTTP 200. Verify authenticated navigation without creating or editing financial records.
+- [ ] If a smoke check fails, stop rollout and restore the previous compatible Vercel deployment. A code rollback does not revert database changes.

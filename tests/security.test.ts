@@ -20,9 +20,10 @@ import { createIsolatedPgLiteDatabase } from "./helpers/pglite-import-gateway";
 
 describe("Phase 6 Security & Soft-Deletion Audit", () => {
   it("enforces password hashing, session expiry, tamper detection, and rate limiting", async () => {
-    const hash = await hashOwnerPassphrase("VaultSecret#2026");
-    expect(hash).not.toBe("VaultSecret#2026");
-    expect(await verifyOwnerPassphrase("VaultSecret#2026", hash)).toBe(true);
+    const passphrase = crypto.randomUUID();
+    const hash = await hashOwnerPassphrase(passphrase);
+    expect(hash).not.toBe(passphrase);
+    expect(await verifyOwnerPassphrase(passphrase, hash)).toBe(true);
     expect(await verifyOwnerPassphrase("wrong-passphrase", hash)).toBe(false);
 
     const secret = "a-very-long-test-session-secret-key-32-chars-minimum";
@@ -130,7 +131,7 @@ describe("Phase 6 Security & Soft-Deletion Audit", () => {
     const files = walk(srcDir);
     for (const file of files) {
       const content = fs.readFileSync(file, "utf8");
-      expect(content).not.toMatch(/NEXT_PUBLIC_DATABASE_URL/);
+      expect(content).not.toMatch(/NEXT_PUBLIC_.*(DATABASE_URL|DIRECT_URL)/);
       expect(content).not.toMatch(/NEXT_PUBLIC_.*SECRET/);
       expect(content).not.toMatch(/NEXT_PUBLIC_.*PASSWORD/);
 
@@ -138,6 +139,7 @@ describe("Phase 6 Security & Soft-Deletion Audit", () => {
         expect(content).not.toMatch(/@\/lib\/db/);
         expect(content).not.toMatch(/@\/lib\/env/);
         expect(content).not.toContain("DATABASE_URL");
+        expect(content).not.toContain("DIRECT_URL");
         expect(content).not.toContain("VAULT_SESSION_SECRET");
         expect(content).not.toContain("VAULT_PASSWORD_HASH");
       }

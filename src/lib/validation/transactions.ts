@@ -35,10 +35,8 @@ const nullableShortString = (maxLength: number) =>
     .trim()
     .max(maxLength)
     .nullable()
-    .optional()
-    .transform((val) =>
-      val === undefined ? undefined : val && val.length > 0 ? val : null
-    );
+    .transform((val) => val || null)
+    .optional();
 
 const extraJsonSchema = z.record(z.string(), z.unknown()).nullable().optional();
 

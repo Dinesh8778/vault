@@ -13,9 +13,9 @@ npm run backup:db
 ```
 
 What this does (`scripts/backup-db.ts`):
-1. Connects via Prisma and snapshots all VAULT ledger tables (`VaultSettings`, `Account`, `Category`, `TripEvent`, `Person`, `Transaction`, `TransactionShare`, `Settlement`, `SettlementAllocation`, `AccountAdjustment`) as bigint-safe JSON into `/backups/vault-backup-<ISO-timestamp>.json` (along with its SHA-256 checksum).
+1. Connects via Prisma and snapshots all VAULT tables in one repeatable-read transaction (`VaultSettings`, `Account`, `Category`, `TripEvent`, `Person`, `Transaction`, `TransactionShare`, `Settlement`, `SettlementAllocation`, `AccountAdjustment`, import batches and reviews, advances, repayments and advance allocations) as bigint-safe JSON into `/backups/vault-backup-<ISO-timestamp>.json` (prints its SHA-256 checksum).
 2. Writes a ledger CSV recovery file to `/backups/vault-transactions-<ISO-timestamp>.csv` using VAULT's integer-paise-to-INR formatter (`formatTransactionsCsv`).
-3. When `pg_dump` is installed on `PATH`, uses `DATABASE_URL_UNPOOLED` (falling back to `DATABASE_URL`) to write a compressed PostgreSQL custom archive to `/backups/vault-pgdump-<ISO-timestamp>.dump`.
+3. When `pg_dump` is installed on `PATH`, uses `DIRECT_URL` (also accepts the legacy unpooled backup variable) to write a compressed PostgreSQL custom archive to `/backups/vault-pgdump-<ISO-timestamp>.dump`.
 
 Pass `--verify-restore` to also replay all SQL migrations into an isolated in-memory PGlite database and assert table row-count parity:
 
@@ -29,7 +29,7 @@ npm run backup:db -- --verify-restore
 
 ## 2. Exporting a Neon Branch with `pg_dump` (Unpooled Connection String)
 
-Always use the **unpooled (direct)** connection string (`DATABASE_URL_UNPOOLED`, without `-pooler` in the hostname) for `pg_dump` and `pg_restore`, because PgBouncer transaction pooling does not support all `pg_dump` session semantics.
+Always use the **unpooled (direct)** connection string (`DIRECT_URL`, without `-pooler` in the hostname) for `pg_dump` and `pg_restore`, because PgBouncer transaction pooling does not support all `pg_dump` session semantics.
 
 ### Retrieve the unpooled URL with the Neon CLI
 
@@ -48,14 +48,14 @@ Unix / macOS / Git Bash:
 ```bash
 mkdir -p backups
 STAMP=$(date -u +%Y-%m-%d_%H-%M-%S)
-export DATABASE_URL_UNPOOLED="$(neon connection-string production --project-id sparkling-snow-33626767)"
+export DIRECT_URL="$(neon connection-string production --project-id sparkling-snow-33626767)"
 
 pg_dump \
   --format=custom \
   --no-owner \
   --no-privileges \
   --file="backups/vault-${STAMP}.dump" \
-  "$DATABASE_URL_UNPOOLED"
+  "$DIRECT_URL"
 ```
 
 Windows PowerShell:
@@ -101,7 +101,7 @@ Never restore directly over a live production branch without verifying first on 
    ```
 
 4. **Verify row counts and balances**:
-   - Point `DATABASE_URL` and `DATABASE_URL_UNPOOLED` to the `restore-test` branch locally.
+   - Point `DATABASE_URL` and `DIRECT_URL` to the `restore-test` branch locally.
    - Run `npm run dev` or `GET /api/health`, unlock `/login`, and verify account balances on `/accounts` and totals on `/transactions`.
    - Delete or promote the branch once verified (`neon branches delete restore-test --project-id sparkling-snow-33626767`).
 
@@ -120,6 +120,6 @@ VAULT provides a second, human-readable recovery path via CSV:
    `Date`, `Type`, `Account`, `To Account`, `Category`, `Subcategory`, `Amount (INR)`, `Note`, `Place`, `From`, `To`, `Trip`, `Person / Payer`, `Settlement Status`
 
 3. **Procedure to recover into a fresh VAULT database**:
-   - Apply Prisma migrations to a fresh Neon branch (`DATABASE_URL_UNPOOLED=<branch-url> npx prisma migrate deploy`).
+   - On a fresh Neon branch, set both `DATABASE_URL` and `DIRECT_URL` for that target and run `npx prisma migrate deploy`.
    - Run baseline seeds for accounts (`SBI`, `Cash`, `PhonePe Wallet`, `Airtel Account`) and categories (`npx prisma db seed` or `npx tsx prisma/seed.ts`).
    - Note that CSV stores human-readable INR amounts (`Amount (INR)`); convert rupees cleanly to integer `BigInt` paise (`parseRupeesToPaise`) when scripting re-ingestion into `Transaction`, map `Account` / `To Account` / `Category` / `Subcategory` / `Trip` slugs, and restore any `Opening Balance` / `Monthly Reserve` in Settings (`/settings`) and shared split details from the JSON snapshot (`vault-backup-*.json`) if full split allocations are needed.

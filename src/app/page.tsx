@@ -55,7 +55,7 @@ export default async function OverviewPage() {
         listPeople({ includeInactive: false }),
       ]);
     } catch (error) {
-      console.error("Failed to load Overview data:", error);
+      console.error("Failed to load Overview data.", process.env.NODE_ENV === "development" ? error : "");
     }
   }
 

@@ -1,27 +1,73 @@
 # Dependencies
-/node_modules
+node_modules/
 /.pnp
 .pnp.*
 
 # Next.js
-/.next/
-/out/
+.next/
+out/
+.vercel/
 
 # Build / Testing
-/coverage
-/dist
+coverage/
+dist/
+playwright-report/
+test-results/
+blob-report/
+screenshots/
+.playwright/
+.playwright-mcp/
+/.e2e-tmp/
+/e2e-tmp/
+/tmp/
+*.e2e.tmp.*
+*.e2e-temp.*
+*.tmp.e2e.*
+*.tmp.spec.*
+.e2e-artifacts/
+*.trace.zip
+*.spec.tmp.*
+/screenshot*.png
+/*-screenshot.png
+/e2e-*.png
 
 # Environment files
 .env
-.env*.local
+.env.*
+!.env.example
 
 # Debug / IDE
+*.log
 npm-debug.log*
 yarn-debug.log*
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
 .neon
+
+# Private local files and generated exports
 /backups/
 /reports/
 /verification/
+/data/
+/exports/
+opening-balances.json
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+vault-backup-*.json
+*.dump
+*.bak
+*.sql.gz
+*.backup.sql
+*.pgdump
+*.backup
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+!tests/fixtures/**/*.xlsx
+!tests/fixtures/**/*.csv

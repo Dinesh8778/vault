@@ -45,7 +45,7 @@ export default async function SettingsPage() {
       pendingMergeReviewCount = reviewCount;
       monthlyReservePaise = paiseToSafeNumber(vaultSettings.monthlyReservePaise);
     } catch (error) {
-      console.error("Failed to load Settings page:", error);
+      console.error("Failed to load Settings page.", process.env.NODE_ENV === "development" ? error : "");
     }
   }
 

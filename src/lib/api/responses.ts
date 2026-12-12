@@ -48,7 +48,7 @@ export function handleServiceError(error: unknown) {
     );
   }
 
-  console.error("Unhandled VAULT API error:", error);
+  console.error("Unhandled VAULT API error.", process.env.NODE_ENV === "development" ? error : "");
   return jsonNoStore(
     {
       error: {

@@ -35,15 +35,12 @@ export async function loginOwner(params: {
   try {
     secret = getRequiredSessionSecret();
     passwordHash = getRequiredPasswordHash();
-  } catch (error) {
+  } catch {
     return {
       ok: false,
       status: 500,
       code: "AUTH_NOT_CONFIGURED",
-      message:
-        error instanceof Error
-          ? error.message
-          : "Owner authentication environment variables are missing.",
+      message: "Owner authentication is not configured.",
     };
   }
 
