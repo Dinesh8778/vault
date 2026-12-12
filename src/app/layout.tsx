@@ -24,9 +24,21 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "VAULT — Private Financial OS",
+  title: "VAULT — Your Money. Your Control.",
   description:
     "Private single-owner personal finance system for tracking income, expenses, transfers, accounts, and shared settlements.",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    title: "VAULT",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
