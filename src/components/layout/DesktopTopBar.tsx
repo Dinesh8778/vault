@@ -3,6 +3,7 @@
 import { Badge } from "@/components/ui/Badge";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { MonthSelector } from "./MonthSelector";
 
 export interface DesktopTopBarProps {
   month?: string;
@@ -24,27 +25,12 @@ export function DesktopTopBar({
   return (
     <header className="hidden md:flex shrink-0 h-[64px] border-b border-border bg-background px-xl items-center justify-between gap-lg sticky top-0 z-20">
       <div className="flex items-center gap-md">
-        {onMonthChange && month ? (
-          <label className="relative inline-flex items-center gap-sm bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface hover:bg-surface-raised transition-colors duration-state-change cursor-pointer min-h-[44px]">
-            <MaterialIcon name="calendar_month" size={16} className="text-text-secondary" />
-            <span className="font-label text-label-md">{monthLabel}</span>
-            <input
-              type="month"
-              value={month}
-              aria-label="Filter by month"
-              onChange={(e) => {
-                if (e.target.value) onMonthChange(e.target.value);
-              }}
-              className="absolute inset-0 w-full h-full min-h-[44px] opacity-0 cursor-pointer"
-            />
-            <MaterialIcon name="expand_more" size={16} className="text-text-secondary" />
-          </label>
-        ) : (
-          <div className="inline-flex items-center gap-sm bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface min-h-[44px]">
-            <MaterialIcon name="calendar_month" size={16} className="text-text-secondary" />
-            <span className="font-label text-label-md">{monthLabel}</span>
-          </div>
-        )}
+        <MonthSelector
+          month={month}
+          label={monthLabel}
+          onMonthChange={onMonthChange}
+          variant="desktop"
+        />
 
         <Badge variant="info">LEDGER</Badge>
       </div>

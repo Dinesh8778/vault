@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { MonthSelector } from "./MonthSelector";
 
 export interface MobileTopBarProps {
   month?: string;
@@ -34,25 +35,12 @@ export function MobileTopBar({
       </div>
 
       <div className="flex items-center gap-xs shrink-0">
-        {onMonthChange && month ? (
-          <label className="relative inline-flex items-center gap-xs bg-surface-raised border border-border rounded px-sm h-[44px] text-body-sm text-on-surface cursor-pointer whitespace-nowrap box-border">
-            <span className="font-label text-label-md whitespace-nowrap">{monthShortLabel}</span>
-            <input
-              type="month"
-              value={month}
-              aria-label="Filter by month"
-              onChange={(e) => {
-                if (e.target.value) onMonthChange(e.target.value);
-              }}
-              className="absolute inset-0 w-full h-full min-h-[44px] opacity-0 cursor-pointer"
-            />
-            <MaterialIcon name="expand_more" size={16} className="text-text-secondary shrink-0" />
-          </label>
-        ) : (
-          <div className="inline-flex items-center gap-xs bg-surface-raised border border-border rounded px-sm h-[44px] text-body-sm text-on-surface whitespace-nowrap box-border">
-            <span className="font-label text-label-md whitespace-nowrap">{monthShortLabel}</span>
-          </div>
-        )}
+        <MonthSelector
+          month={month}
+          label={monthShortLabel}
+          onMonthChange={onMonthChange}
+          variant="mobile"
+        />
 
         <ThemeToggle variant="icon" />
 
