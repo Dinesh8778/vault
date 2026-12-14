@@ -8,6 +8,7 @@ export interface ResponsiveOverlayProps {
   onClose: () => void;
   onBackdropClick?: () => void;
   variant?: "drawer" | "modal";
+  scrollableBody?: boolean;
   title: string;
   subtitle?: string;
   children: ReactNode;
@@ -34,6 +35,7 @@ export function ResponsiveOverlay({
   onClose,
   onBackdropClick,
   variant = "drawer",
+  scrollableBody = true,
   title,
   subtitle,
   children,
@@ -156,33 +158,41 @@ export function ResponsiveOverlay({
         ref={panelRef}
         className={
           isModal
-            ? "relative z-10 w-full md:w-full md:max-w-[560px] max-h-[92vh] md:max-h-[85vh] overflow-y-auto bg-surface border-t md:border border-border rounded-t-xl md:rounded-xl p-lg md:p-xl flex flex-col gap-lg shadow-2xl"
-            : "relative z-10 w-full md:w-[460px] md:max-w-[92vw] max-h-[92vh] md:max-h-screen md:h-full overflow-y-auto bg-surface border-t md:border-t-0 md:border-l border-border rounded-t-xl md:rounded-none p-lg md:p-xl flex flex-col gap-lg"
+            ? "relative z-10 w-full md:w-full md:max-w-[560px] max-h-[92dvh] md:max-h-[85vh] overflow-hidden bg-surface border-t md:border border-border rounded-t-xl md:rounded-xl flex flex-col shadow-2xl"
+            : "relative z-10 w-full md:w-[460px] md:max-w-[92vw] max-h-[92dvh] md:max-h-[100dvh] md:h-full overflow-hidden bg-surface border-t md:border-t-0 md:border-l border-border rounded-t-xl md:rounded-none flex flex-col"
         }
       >
-        <div
-          className="w-10 h-1 bg-border rounded-full mx-auto shrink-0 md:hidden"
-          aria-hidden="true"
-        />
+        <div className="shrink-0 px-lg pt-md pb-md md:px-xl md:pt-xl flex flex-col gap-md border-b border-border bg-surface">
+          <div
+            className="w-10 h-1 bg-border rounded-full mx-auto shrink-0 md:hidden"
+            aria-hidden="true"
+          />
 
-        <div className="flex items-start justify-between gap-md border-b border-border pb-md">
-          <div className="flex flex-col gap-xs min-w-0 flex-1">
-            <h2 className="font-headline text-headline-md text-on-surface">{title}</h2>
-            {subtitle ? (
-              <p className="font-body text-body-sm text-text-secondary">{subtitle}</p>
-            ) : null}
+          <div className="flex items-start justify-between gap-md">
+            <div className="flex flex-col gap-xs min-w-0 flex-1">
+              <h2 className="font-headline text-headline-md text-on-surface">{title}</h2>
+              {subtitle ? (
+                <p className="font-body text-body-sm text-text-secondary">{subtitle}</p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={`Close ${title}`}
+              className="w-[44px] h-[44px] shrink-0 -mr-xs inline-flex items-center justify-center rounded text-text-secondary hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change"
+            >
+              <MaterialIcon name="close" size={20} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={`Close ${title}`}
-            className="w-[44px] h-[44px] shrink-0 -mr-xs inline-flex items-center justify-center rounded text-text-secondary hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change"
-          >
-            <MaterialIcon name="close" size={20} />
-          </button>
         </div>
 
-        <div className="flex-1 flex flex-col gap-lg">{children}</div>
+        {scrollableBody ? (
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-lg py-lg pb-2xl md:p-xl flex flex-col gap-lg">
+            {children}
+          </div>
+        ) : (
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{children}</div>
+        )}
       </div>
     </div>
   );

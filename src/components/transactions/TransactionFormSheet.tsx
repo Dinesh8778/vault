@@ -5,19 +5,15 @@ import { Button } from "@/components/ui/Button";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
 import type { VaultTransactionType } from "@/lib/constants";
-import {
-  formatInrFromPaise,
-  paiseToDecimalString,
-  parseRupeesToPaise,
-} from "@/lib/money";
+import { formatInrFromPaise, paiseToDecimalString } from "@/lib/money";
 import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { CategoryDTO } from "@/services/categories.service";
 import type { PersonDTO } from "@/services/people.service";
-import {
-  splitAmountEquallyAcrossRecipients,
-  splitAmountEquallyInPaise,
-} from "@/services/shared";
 import type { TransactionDTO } from "@/services/transactions.service";
+import {
+  computeQuickAddSplitPreview,
+  resolveQuickAddSharedPayload,
+} from "./quickAddHelpers";
 
 export interface TransactionFormSheetProps {
   open: boolean;
@@ -78,6 +74,7 @@ export function TransactionFormSheet({
       onClose={handleClose}
       onBackdropClick={handleBackdropClick}
       variant={isEditing ? "drawer" : "modal"}
+      scrollableBody={false}
       title={isEditing ? "Edit Transaction" : "Quick Add"}
       subtitle={
         isEditing
@@ -86,33 +83,35 @@ export function TransactionFormSheet({
       }
     >
       {open ? (
-        <>
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {confirmDiscardOpen ? (
-            <div
-              role="alertdialog"
-              aria-label="Discard unsaved changes"
-              className="bg-surface-raised border border-warning/60 rounded-lg p-md flex flex-col gap-sm"
-            >
-              <p className="font-body text-body-sm text-on-surface">
-                Discard unsaved changes?
-              </p>
-              <div className="flex items-center justify-end gap-sm">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setConfirmDiscardOpen(false)}
-                  className="min-h-[44px]"
-                >
-                  Keep editing
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={handleClose}
-                  className="min-h-[44px]"
-                >
-                  Discard
-                </Button>
+            <div className="shrink-0 px-lg md:px-xl pt-md">
+              <div
+                role="alertdialog"
+                aria-label="Discard unsaved changes"
+                className="bg-surface-raised border border-warning/60 rounded-lg p-md flex flex-col gap-sm"
+              >
+                <p className="font-body text-body-sm text-on-surface">
+                  Discard unsaved changes?
+                </p>
+                <div className="flex items-center justify-end gap-sm">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setConfirmDiscardOpen(false)}
+                    className="min-h-[44px]"
+                  >
+                    Keep editing
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={handleClose}
+                    className="min-h-[44px]"
+                  >
+                    Discard
+                  </Button>
+                </div>
               </div>
             </div>
           ) : null}
@@ -129,7 +128,7 @@ export function TransactionFormSheet({
             onDirtyChange={setHasUnsavedData}
             onSaved={onSaved}
           />
-        </>
+        </div>
       ) : null}
     </ResponsiveOverlay>
   );
@@ -193,20 +192,35 @@ function TransactionFormContent({
   const [place, setPlace] = useState(initialTransaction?.place ?? "");
   const [fromPlace, setFromPlace] = useState(initialTransaction?.fromPlace ?? "");
   const [toPlace, setToPlace] = useState(initialTransaction?.toPlace ?? "");
-  const [showOptional, setShowOptional] = useState(
-    Boolean(
-      initialTransaction?.note ||
-        initialTransaction?.place ||
-        initialTransaction?.fromPlace ||
-        initialTransaction?.toPlace
-    )
+  const [showRouteDetails, setShowRouteDetails] = useState(
+    Boolean(initialTransaction?.fromPlace || initialTransaction?.toPlace)
   );
 
-  // Payment purpose: false = "I paid" (personal expense), true = "I paid for someone else" (shared)
-  const [paidForOthers, setPaidForOthers] = useState(
-    Boolean(initialTransaction?.isShared && !initialTransaction?.paidByPersonId) ||
-      (!isEditing && defaultPaidForOthers)
-  );
+  // Payment purpose:
+  // - paidForOthers = true -> "I paid for someone else" (my share ₹0, full amount owed by others)
+  // - paidForOthers = false -> "I paid" (personal by default, or split with people when iPaidShared = true)
+  const [paidForOthers, setPaidForOthers] = useState(() => {
+    if (isEditing && initialTransaction) {
+      return Boolean(
+        initialTransaction.isShared &&
+          !initialTransaction.paidByPersonId &&
+          (initialTransaction.mySharePaise === null ||
+            initialTransaction.mySharePaise === 0)
+      );
+    }
+    return Boolean(defaultPaidForOthers);
+  });
+  const [iPaidShared, setIPaidShared] = useState(() => {
+    if (isEditing && initialTransaction) {
+      return Boolean(
+        initialTransaction.isShared &&
+          !initialTransaction.paidByPersonId &&
+          initialTransaction.mySharePaise !== null &&
+          initialTransaction.mySharePaise > 0
+      );
+    }
+    return false;
+  });
   const [splitMode, setSplitMode] = useState<"EQUAL" | "CUSTOM">(
     initialTransaction?.isShared && initialTransaction.shares.length > 0
       ? "CUSTOM"
@@ -255,7 +269,9 @@ function TransactionFormContent({
       place.trim() !== "" ||
       fromPlace.trim() !== "" ||
       toPlace.trim() !== "" ||
+      iPaidShared ||
       selectedParticipantIds.length > 0 ||
+      customMyShareRupees.trim() !== "" ||
       Object.values(customSharesRupees).some((v) => v.trim() !== "") ||
       newPersonName.trim() !== "");
 
@@ -283,6 +299,7 @@ function TransactionFormContent({
 
     if (nextType !== "EXPENSE") {
       setPaidForOthers(false);
+      setIPaidShared(false);
     }
 
     if (nextType === "TRANSFER") {
@@ -353,83 +370,25 @@ function TransactionFormContent({
     }
   }
 
-  // Live split preview when "I paid for someone else" is selected (myShare = ₹0, full amount owed by others)
-  const editingIncludesSelf = Boolean(
-    isEditing &&
-      initialTransaction?.isShared &&
-      !initialTransaction.paidByPersonId &&
-      initialTransaction.mySharePaise !== null &&
-      initialTransaction.mySharePaise > 0
+  const visiblePeople = peopleList.filter(
+    (p) => p.isActive || selectedParticipantIds.includes(p.id)
   );
+  const sharedSectionActive =
+    type === "EXPENSE" &&
+    !(isEditing && initialTransaction?.paidByPersonId) &&
+    (paidForOthers || iPaidShared);
 
-  const splitPreview = (() => {
-    if (type !== "EXPENSE" || !paidForOthers) return null;
-    try {
-      const totalPaise = parseRupeesToPaise(amountRupees.trim() || "0");
-      if (totalPaise <= 0n) return null;
-
-      if (splitMode === "EQUAL") {
-        if (selectedParticipantIds.length === 0) return null;
-        if (editingIncludesSelf) {
-          const count = selectedParticipantIds.length + 1;
-          const parts = splitAmountEquallyInPaise(totalPaise, count);
-          const myShare = parts[0];
-          const others = totalPaise - myShare;
-          const friendShares = selectedParticipantIds.map((pid, idx) => ({
-            personId: pid,
-            name: peopleList.find((p) => p.id === pid)?.name ?? "Friend",
-            amountPaise: parts[idx + 1],
-          }));
-          return {
-            totalPaise,
-            mySharePaise: myShare,
-            othersSharePaise: others,
-            friendShares,
-          };
-        }
-
-        const parts = splitAmountEquallyAcrossRecipients(
-          totalPaise,
-          selectedParticipantIds.length
-        );
-        const friendShares = selectedParticipantIds.map((pid, idx) => ({
-          personId: pid,
-          name: peopleList.find((p) => p.id === pid)?.name ?? "Friend",
-          amountPaise: parts[idx],
-        }));
-        return {
-          totalPaise,
-          mySharePaise: 0n,
-          othersSharePaise: totalPaise,
-          friendShares,
-        };
-      }
-
-      let othersSum = 0n;
-      const friendShares = selectedParticipantIds.map((pid) => {
-        const share = parseRupeesToPaise(customSharesRupees[pid]?.trim() || "0");
-        othersSum += share;
-        return {
-          personId: pid,
-          name: peopleList.find((p) => p.id === pid)?.name ?? "Friend",
-          amountPaise: share,
-        };
-      });
-      const myShare = !editingIncludesSelf
-        ? 0n
-        : customMyShareRupees.trim().length > 0
-        ? parseRupeesToPaise(customMyShareRupees.trim())
-        : totalPaise - othersSum;
-      return {
-        totalPaise,
-        mySharePaise: myShare,
-        othersSharePaise: othersSum,
-        friendShares,
-      };
-    } catch {
-      return null;
-    }
-  })();
+  const splitPreview = computeQuickAddSplitPreview({
+    type,
+    paidForOthers,
+    iPaidShared,
+    splitMode,
+    amountRupees,
+    selectedParticipantIds,
+    people: visiblePeople,
+    customMyShareRupees,
+    customSharesRupees,
+  });
 
   async function saveTransaction(addAnother: boolean) {
     setError(null);
@@ -460,44 +419,33 @@ function TransactionFormContent({
       return;
     }
 
-    const isSharedExpense = type === "EXPENSE" && paidForOthers;
-
-    if (isSharedExpense && selectedParticipantIds.length === 0) {
+    if (sharedSectionActive && selectedParticipantIds.length === 0) {
       setError("Select at least one person to split with.");
+      return;
+    }
+
+    if (sharedSectionActive && splitMode === "CUSTOM" && splitPreview && !splitPreview.isBalanced) {
+      setError(
+        splitPreview.mySharePaise < 0n
+          ? "Other people's shares cannot exceed the total amount paid."
+          : `Split total must equal ${formatInrFromPaise(splitPreview.totalPaise)}.`
+      );
       return;
     }
 
     setSubmitting(true);
     try {
-      const sharedPayload = preserveExternalPayer
-        ? {
-            isShared: true,
-            paidByPersonId: initialTransaction!.paidByPersonId,
-          }
-        : isSharedExpense
-        ? {
-            isShared: true,
-            includeSelf: editingIncludesSelf,
-            paidByPersonId: null,
-            splitMode,
-            ...(splitMode === "EQUAL"
-              ? { participantIds: selectedParticipantIds }
-              : {
-                  ...(editingIncludesSelf
-                    ? customMyShareRupees.trim()
-                      ? { myShareRupees: customMyShareRupees.trim() }
-                      : {}
-                    : { myShareRupees: "0" }),
-                  shares: selectedParticipantIds.map((pid) => ({
-                    personId: pid,
-                    amountRupees: customSharesRupees[pid]?.trim() || "0",
-                  })),
-                }),
-          }
-        : {
-            isShared: false,
-            paidByPersonId: null,
-          };
+      const sharedPayload = resolveQuickAddSharedPayload({
+        type,
+        preserveExternalPayer,
+        existingPaidByPersonId: initialTransaction?.paidByPersonId ?? null,
+        paidForOthers,
+        iPaidShared,
+        splitMode,
+        selectedParticipantIds,
+        customMyShareRupees,
+        customSharesRupees,
+      });
 
       const payload = {
         type,
@@ -595,7 +543,15 @@ function TransactionFormContent({
     : "Save transfer";
 
   return (
-    <form onSubmit={handleFormSubmit} className="flex flex-col gap-lg" noValidate>
+    <form
+      onSubmit={handleFormSubmit}
+      className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      noValidate
+    >
+      <div
+        data-testid="quick-add-scroll-body"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-lg md:px-xl py-lg flex flex-col gap-lg"
+      >
       {/* Strictly 3 Quick Add Tabs: Expense | Income | Transfer */}
       <div
         role="tablist"
@@ -746,6 +702,9 @@ function TransactionFormContent({
                     {acc.name}
                   </option>
                 ))}
+              {activeAccounts.filter((acc) => acc.id !== accountId).length === 0 ? (
+                <option value="">No other active accounts</option>
+              ) : null}
             </select>
           </label>
         ) : (
@@ -840,274 +799,346 @@ function TransactionFormContent({
         </div>
       ) : null}
 
-      {/* Shared-expense fields shown automatically ONLY for "I paid for someone else" */}
-      {type === "EXPENSE" && paidForOthers ? (
-        <div className="border border-border rounded-lg bg-surface-raised p-md flex flex-col gap-md">
-          <div className="flex items-center justify-between gap-sm">
-            <span className="font-label text-label-xs uppercase text-text-secondary">
-              SPLIT MODE
-            </span>
-            <div className="flex items-center gap-xs">
-              {(["EQUAL", "CUSTOM"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setSplitMode(mode)}
-                  className={
-                    splitMode === mode
-                      ? "px-sm py-xs rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
-                      : "px-sm py-xs rounded-sm bg-surface border border-border text-text-secondary font-label text-label-xs min-h-[44px]"
-                  }
-                >
-                  {mode === "EQUAL" ? "Equal split" : "Custom split"}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* People Selection */}
-          <div className="flex flex-col gap-xs">
-            <span className="font-label text-label-xs uppercase text-text-secondary">
-              WHO OWES ME?
-            </span>
-
-            <div className="flex flex-wrap gap-xs">
-              {peopleList.map((person) => {
-                const active = selectedParticipantIds.includes(person.id);
-                return (
-                  <button
-                    key={person.id}
-                    type="button"
-                    onClick={() => toggleParticipant(person.id)}
-                    className={
-                      active
-                        ? "px-sm py-xs rounded bg-warning-tint text-on-warning-tint border border-warning font-label text-label-md min-h-[44px]"
-                        : "px-sm py-xs rounded bg-surface border border-border text-text-secondary hover:text-on-surface font-label text-label-md min-h-[44px]"
-                    }
-                  >
-                    {person.name}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Inline Quick Add Person */}
-            <div className="flex items-center gap-xs pt-xs">
-              <input
-                type="text"
-                placeholder="Add new person (e.g. JP)"
-                aria-label="Quick add person"
-                value={newPersonName}
-                onChange={(e) => setNewPersonName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void handleQuickAddPerson();
-                  }
-                }}
-                className="flex-1 bg-surface border border-border rounded px-md py-xs text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={addingPerson || !newPersonName.trim()}
-                onClick={() => void handleQuickAddPerson()}
-                className="min-h-[44px] px-md"
+      {/* Shared-expense controls:
+          - Under "I paid": visible "Shared expense / split with people" toggle (off = normal personal expense; on = split with self + people)
+          - Under "I paid for someone else": always shown with myShare = ₹0 and no self-split option */}
+      {type === "EXPENSE" && !(isEditing && initialTransaction?.paidByPersonId) ? (
+        <div className="flex flex-col gap-md">
+          {!paidForOthers ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={iPaidShared}
+              aria-label="Shared expense / split with people"
+              onClick={() => {
+                setIPaidShared((prev) => !prev);
+                setError(null);
+              }}
+              className={
+                iPaidShared
+                  ? "w-full min-h-[44px] px-md py-sm rounded-lg border border-strong-accent bg-positive-tint/35 flex items-center justify-between gap-md text-left transition-colors duration-state-change"
+                  : "w-full min-h-[44px] px-md py-sm rounded-lg border border-border bg-surface-raised hover:bg-surface-hover flex items-center justify-between gap-md text-left transition-colors duration-state-change"
+              }
+            >
+              <div className="flex flex-col gap-xs min-w-0">
+                <span className="font-label text-label-md text-on-surface">
+                  Shared expense / split with people
+                </span>
+                <span className="font-body text-body-xs text-text-secondary">
+                  {iPaidShared
+                    ? "Splitting this bill between you and selected people"
+                    : "Off — counts as your personal expense with no shares"}
+                </span>
+              </div>
+              <span
+                className={
+                  iPaidShared
+                    ? "shrink-0 px-sm py-xs rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold uppercase"
+                    : "shrink-0 px-sm py-xs rounded-sm bg-surface border border-border text-text-secondary font-label text-label-xs uppercase"
+                }
               >
-                <span>{addingPerson ? "…" : "+ Add"}</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* Custom Split Inputs */}
-          {splitMode === "CUSTOM" ? (
-            <div className="flex flex-col gap-sm pt-xs">
-              {editingIncludesSelf ? (
-                <label className="flex items-center justify-between gap-md">
-                  <span className="font-body text-body-sm text-on-surface">
-                    My share (₹)
-                  </span>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="Auto"
-                    aria-label="My share (₹)"
-                    value={customMyShareRupees}
-                    onChange={(e) => setCustomMyShareRupees(e.target.value)}
-                    className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] tabular-nums"
-                  />
-                </label>
-              ) : null}
-
-              {selectedParticipantIds.map((pid) => {
-                const person = peopleList.find((p) => p.id === pid);
-                if (!person) return null;
-                return (
-                  <label
-                    key={pid}
-                    className="flex items-center justify-between gap-md"
-                  >
-                    <span className="font-body text-body-sm text-text-secondary">
-                      {person.name} owes (₹)
-                    </span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      aria-label={`${person.name} owes`}
-                      value={customSharesRupees[pid] ?? ""}
-                      onChange={(e) =>
-                        setCustomSharesRupees((prev) => ({
-                          ...prev,
-                          [pid]: e.target.value,
-                        }))
-                      }
-                      className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] tabular-nums"
-                    />
-                  </label>
-                );
-              })}
-            </div>
+                {iPaidShared ? "On" : "Off"}
+              </span>
+            </button>
           ) : null}
 
-          {/* Share & Summary Strip (TOTAL PAID / TO COLLECT / PERSONAL EXPENSE) */}
-          {splitPreview ? (
-            <div className="rounded bg-surface border border-border p-md flex flex-col gap-sm">
-              {splitMode === "EQUAL" && splitPreview.friendShares.length > 0 ? (
-                <div className="flex flex-col gap-xs pb-xs border-b border-border">
-                  {splitPreview.friendShares.map((f) => (
-                    <div
-                      key={f.personId}
-                      className="flex items-center justify-between text-body-sm"
+          {sharedSectionActive ? (
+            <div
+              data-testid="quick-add-shared-section"
+              className="border border-border rounded-lg bg-surface-raised p-md flex flex-col gap-md"
+            >
+              <div className="flex items-center justify-between gap-sm flex-wrap">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  SPLIT MODE
+                </span>
+                <div className="flex items-center gap-xs">
+                  {(["EQUAL", "CUSTOM"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setSplitMode(mode)}
+                      className={
+                        splitMode === mode
+                          ? "px-sm py-xs rounded-sm bg-primary text-on-primary font-label text-label-xs font-semibold min-h-[44px]"
+                          : "px-sm py-xs rounded-sm bg-surface border border-border text-text-secondary font-label text-label-xs min-h-[44px]"
+                      }
                     >
-                      <span className="text-on-surface">{f.name} owes</span>
-                      <span className="font-mono text-mono-sm text-strong-accent tabular-nums">
-                        {formatInrFromPaise(f.amountPaise)}
-                      </span>
-                    </div>
+                      {mode === "EQUAL" ? "Equal" : "Custom"}
+                    </button>
                   ))}
                 </div>
-              ) : null}
-              <div className="grid grid-cols-3 gap-sm">
-                <div className="flex flex-col gap-xs">
-                  <span className="font-label text-label-xs uppercase text-text-secondary">
-                    TOTAL PAID
-                  </span>
-                  <span className="font-mono text-mono-sm text-on-surface tabular-nums">
-                    {formatInrFromPaise(splitPreview.totalPaise)}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-xs">
-                  <span className="font-label text-label-xs uppercase text-text-secondary">
-                    TO COLLECT
-                  </span>
-                  <span className="font-mono text-mono-sm text-strong-accent tabular-nums">
-                    {formatInrFromPaise(splitPreview.othersSharePaise)}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-xs">
-                  <span className="font-label text-label-xs uppercase text-text-secondary">
-                    PERSONAL EXPENSE
-                  </span>
-                  <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
-                    {formatInrFromPaise(splitPreview.mySharePaise)}
-                  </span>
+              </div>
+
+              {/* People Selection */}
+              <div className="flex flex-col gap-xs">
+                <span className="font-label text-label-xs uppercase text-text-secondary">
+                  {paidForOthers ? "WHO OWES ME?" : "PEOPLE INVOLVED"}
+                </span>
+
+                {visiblePeople.length > 0 ? (
+                  <div className="flex flex-wrap gap-xs">
+                    {visiblePeople.map((person) => {
+                      const active = selectedParticipantIds.includes(person.id);
+                      return (
+                        <button
+                          key={person.id}
+                          type="button"
+                          onClick={() => toggleParticipant(person.id)}
+                          className={
+                            active
+                              ? "px-sm py-xs rounded bg-warning-tint text-on-warning-tint border border-warning font-label text-label-md min-w-[44px] min-h-[44px]"
+                              : "px-sm py-xs rounded bg-surface border border-border text-text-secondary hover:text-on-surface font-label text-label-md min-w-[44px] min-h-[44px]"
+                          }
+                        >
+                          {person.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="font-body text-body-xs text-text-muted">
+                    No saved people yet. Add someone below to include them in the split.
+                  </p>
+                )}
+
+                {/* Inline Quick Add Person */}
+                <div className="flex items-center gap-xs pt-xs">
+                  <input
+                    type="text"
+                    placeholder="Add new person (e.g. JP)"
+                    aria-label="Quick add person"
+                    value={newPersonName}
+                    onChange={(e) => setNewPersonName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleQuickAddPerson();
+                      }
+                    }}
+                    className="flex-1 bg-surface border border-border rounded px-md py-xs text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={addingPerson || !newPersonName.trim()}
+                    onClick={() => void handleQuickAddPerson()}
+                    className="min-h-[44px] px-md"
+                  >
+                    <span>{addingPerson ? "…" : "+ Add"}</span>
+                  </Button>
                 </div>
               </div>
+
+              {/* Custom Split Inputs */}
+              {splitMode === "CUSTOM" ? (
+                <div className="flex flex-col gap-sm pt-xs">
+                  {!paidForOthers ? (
+                    <label className="flex items-center justify-between gap-md">
+                      <span className="font-body text-body-sm text-on-surface">
+                        My share (₹)
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="Auto"
+                        aria-label="My share (₹)"
+                        value={customMyShareRupees}
+                        onChange={(e) => setCustomMyShareRupees(e.target.value)}
+                        className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] tabular-nums"
+                      />
+                    </label>
+                  ) : null}
+
+                  {selectedParticipantIds.map((pid) => {
+                    const person = visiblePeople.find((p) => p.id === pid);
+                    if (!person) return null;
+                    return (
+                      <label
+                        key={pid}
+                        className="flex items-center justify-between gap-md"
+                      >
+                        <span className="font-body text-body-sm text-text-secondary">
+                          {person.name} owes (₹)
+                        </span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          aria-label={`${person.name} owes`}
+                          value={customSharesRupees[pid] ?? ""}
+                          onChange={(e) =>
+                            setCustomSharesRupees((prev) => ({
+                              ...prev,
+                              [pid]: e.target.value,
+                            }))
+                          }
+                          className="w-[140px] bg-surface border border-border rounded px-md py-xs font-mono text-mono-sm text-right text-on-surface focus:border-strong-accent focus:outline-none min-h-[44px] tabular-nums"
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {/* Live Share & Summary Strip */}
+              {splitPreview ? (
+                <div className="rounded bg-surface border border-border p-md flex flex-col gap-sm">
+                  {splitPreview.friendShares.length > 0 ? (
+                    <div className="flex flex-col gap-xs pb-xs border-b border-border">
+                      {!paidForOthers ? (
+                        <div className="flex items-center justify-between text-body-sm">
+                          <span className="text-on-surface">My share</span>
+                          <span className="font-mono text-mono-sm text-on-surface tabular-nums">
+                            {formatInrFromPaise(splitPreview.mySharePaise)}
+                          </span>
+                        </div>
+                      ) : null}
+                      {splitPreview.friendShares.map((f) => (
+                        <div
+                          key={f.personId}
+                          className="flex items-center justify-between text-body-sm"
+                        >
+                          <span className="text-on-surface">{f.name} owes</span>
+                          <span className="font-mono text-mono-sm text-strong-accent tabular-nums">
+                            {formatInrFromPaise(f.amountPaise)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="grid grid-cols-3 gap-sm">
+                    <div className="flex flex-col gap-xs">
+                      <span className="font-label text-label-xs uppercase text-text-secondary">
+                        TOTAL PAID
+                      </span>
+                      <span className="font-mono text-mono-sm text-on-surface tabular-nums">
+                        {formatInrFromPaise(splitPreview.totalPaise)}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-xs">
+                      <span className="font-label text-label-xs uppercase text-text-secondary">
+                        AMOUNT TO COLLECT
+                      </span>
+                      <span className="font-mono text-mono-sm text-strong-accent tabular-nums">
+                        {formatInrFromPaise(splitPreview.othersSharePaise)}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-xs">
+                      <span className="font-label text-label-xs uppercase text-text-secondary">
+                        MY SHARE
+                      </span>
+                      <span className="font-mono text-mono-sm text-text-secondary tabular-nums">
+                        {formatInrFromPaise(splitPreview.mySharePaise)}
+                      </span>
+                    </div>
+                  </div>
+                  {!splitPreview.isBalanced && splitMode === "CUSTOM" ? (
+                    <p className="font-body text-body-xs text-warning">
+                      {splitPreview.mySharePaise < 0n
+                        ? "Other people's shares exceed the total amount paid."
+                        : `Enter custom shares totaling ${formatInrFromPaise(
+                            splitPreview.totalPaise
+                          )}.`}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
       ) : null}
 
-      {/* Note & Place (Visible directly for "I paid", or expandable for optional route/place) */}
-      {type === "EXPENSE" && !paidForOthers ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
-          <input
-            type="text"
-            placeholder="Note (optional)"
-            aria-label="Note"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            className="w-full bg-surface-raised border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
-          />
-          <input
-            type="text"
-            placeholder="Place (optional)"
-            aria-label="Place"
-            value={place}
-            onChange={(e) => setPlace(e.target.value)}
-            className="w-full bg-surface-raised border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
-          />
-        </div>
+      {/* Direct Note & Place fields across tabs */}
+      {type === "TRANSFER" ? (
+        <input
+          type="text"
+          placeholder="Note (optional)"
+          aria-label="Note"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          className="w-full bg-surface-raised border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
+        />
       ) : (
-        <div className="border border-border rounded-lg bg-surface-raised">
-          <button
-            type="button"
-            onClick={() => setShowOptional((prev) => !prev)}
-            className="w-full px-md py-md flex items-center justify-between text-on-surface min-h-[44px]"
-          >
-            <span className="font-label text-label-md">
-              Optional details (Note, Place, Route)
-            </span>
-            <MaterialIcon
-              name={showOptional ? "expand_less" : "expand_more"}
-              size={18}
-              className="text-text-secondary"
+        <div className="flex flex-col gap-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
+            <input
+              type="text"
+              placeholder="Note (optional)"
+              aria-label="Note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="w-full bg-surface-raised border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
             />
-          </button>
+            <input
+              type="text"
+              placeholder="Place (optional)"
+              aria-label="Place"
+              value={place}
+              onChange={(e) => setPlace(e.target.value)}
+              className="w-full bg-surface-raised border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
+            />
+          </div>
 
-          {showOptional ? (
-            <div className="px-md pb-md pt-sm border-t border-border flex flex-col gap-md">
-              <input
-                type="text"
-                placeholder="Note (e.g. Commercial Washing Machine)"
-                aria-label="Note"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
-              />
-              <input
-                type="text"
-                placeholder="Place (e.g. Hostel Block B)"
-                aria-label="Place"
-                value={place}
-                onChange={(e) => setPlace(e.target.value)}
-                className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
-              />
-              <div className="grid grid-cols-2 gap-sm">
-                <input
-                  type="text"
-                  placeholder="From place"
-                  value={fromPlace}
-                  onChange={(e) => setFromPlace(e.target.value)}
-                  className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
+          {type === "EXPENSE" ? (
+            <div className="border border-border rounded-lg bg-surface-raised">
+              <button
+                type="button"
+                onClick={() => setShowRouteDetails((prev) => !prev)}
+                className="w-full px-md py-sm flex items-center justify-between text-on-surface min-h-[44px]"
+              >
+                <span className="font-label text-label-sm text-text-secondary">
+                  Route details (optional From / To place)
+                </span>
+                <MaterialIcon
+                  name={showRouteDetails ? "expand_less" : "expand_more"}
+                  size={18}
+                  className="text-text-secondary"
                 />
-                <input
-                  type="text"
-                  placeholder="To place"
-                  value={toPlace}
-                  onChange={(e) => setToPlace(e.target.value)}
-                  className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
-                />
-              </div>
+              </button>
+
+              {showRouteDetails ? (
+                <div className="px-md pb-md pt-sm border-t border-border grid grid-cols-2 gap-sm">
+                  <input
+                    type="text"
+                    placeholder="From place"
+                    aria-label="From place"
+                    value={fromPlace}
+                    onChange={(e) => setFromPlace(e.target.value)}
+                    className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="To place"
+                    aria-label="To place"
+                    value={toPlace}
+                    onChange={(e) => setToPlace(e.target.value)}
+                    className="w-full bg-surface border border-border rounded px-md py-sm text-body-sm text-on-surface placeholder:text-text-muted focus:border-strong-accent focus:outline-none min-h-[44px]"
+                  />
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
       )}
+      </div>
 
-      {error ? (
-        <p role="alert" className="font-body text-body-sm text-negative">
-          {error}
-        </p>
-      ) : null}
+      {/* Sticky Footer: Error/Status + Always-reachable Save Actions */}
+      <div
+        data-testid="quick-add-sticky-footer"
+        className="shrink-0 border-t border-border bg-surface px-lg md:px-xl py-md pb-lg md:pb-md flex flex-col gap-sm"
+      >
+        {error ? (
+          <p role="alert" className="font-body text-body-sm text-negative">
+            {error}
+          </p>
+        ) : null}
 
-      {feedback ? (
-        <p role="status" className="font-body text-body-sm text-strong-accent text-center">
-          {feedback}
-        </p>
-      ) : null}
+        {feedback ? (
+          <p role="status" className="font-body text-body-sm text-strong-accent text-center">
+            {feedback}
+          </p>
+        ) : null}
 
-      <div className="flex flex-col gap-sm pt-xs">
         <Button
           type="submit"
           variant="primary"
