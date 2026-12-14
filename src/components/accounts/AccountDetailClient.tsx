@@ -262,6 +262,7 @@ export function AccountDetailClient({
       <ResponsiveOverlay
         open={reconcileOpen}
         onClose={() => setReconcileOpen(false)}
+        variant="modal"
         title={`Reconcile ${account.name}`}
         subtitle="Internal adjustment updates balance cleanly without adding normal income or expense."
       >
@@ -275,8 +276,8 @@ export function AccountDetailClient({
               }}
               className={
                 mode === "MATCH_REAL_BALANCE"
-                  ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[34px]"
-                  : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
+                  ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[44px]"
+                  : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
               }
             >
               Match Real Balance
@@ -289,8 +290,8 @@ export function AccountDetailClient({
               }}
               className={
                 mode === "DIRECT_DELTA"
-                  ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[34px]"
-                  : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
+                  ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[44px]"
+                  : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
               }
             >
               Direct Adjustment (+/-)
@@ -329,9 +330,25 @@ export function AccountDetailClient({
             </p>
           ) : null}
 
-          <Button type="submit" variant="primary" disabled={saving}>
-            <span>{saving ? "Recording…" : "Record Adjustment"}</span>
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row gap-sm">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving}
+              onClick={() => setReconcileOpen(false)}
+              className="w-full sm:w-auto min-h-[44px]"
+            >
+              <span>Cancel</span>
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={saving}
+              className="w-full sm:flex-1 min-h-[44px]"
+            >
+              <span>{saving ? "Recording…" : "Record Adjustment"}</span>
+            </Button>
+          </div>
         </form>
       </ResponsiveOverlay>
     </VaultPage>

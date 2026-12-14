@@ -72,6 +72,7 @@ export function AccountsClient({
   }
 
   function openAddAccount() {
+    setReconcileAccount(null);
     setEditingAccount(null);
     setName("");
     setType("BANK");
@@ -83,6 +84,7 @@ export function AccountsClient({
   }
 
   function openEditAccount(account: AccountWithBalanceDTO) {
+    setReconcileAccount(null);
     setEditingAccount(account);
     setName(account.name);
     setType(account.type);
@@ -94,6 +96,7 @@ export function AccountsClient({
   }
 
   function openReconcileAccount(account: AccountWithBalanceDTO) {
+    setModalOpen(false);
     setReconcileAccount(account);
     setAdjMode("MATCH_REAL_BALANCE");
     setAdjAmount(paiseToDecimalString(account.balancePaise));
@@ -414,6 +417,7 @@ export function AccountsClient({
       <ResponsiveOverlay
         open={modalOpen}
         onClose={() => setModalOpen(false)}
+        variant="modal"
         title={editingAccount ? `Edit ${editingAccount.name}` : "Add Account"}
         subtitle="Opening balance is stored in exact integer paise."
       >
@@ -458,7 +462,7 @@ export function AccountsClient({
             monospace
           />
 
-          <label className="flex items-center justify-between gap-md py-xs cursor-pointer">
+          <label className="flex items-center justify-between gap-md py-xs min-h-[44px] cursor-pointer">
             <span className="font-body text-body-sm text-on-surface">
               Count balance in Safe-to-Spend
             </span>
@@ -476,21 +480,33 @@ export function AccountsClient({
             </p>
           ) : null}
 
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={saving}
-            className="w-full min-h-[44px]"
-          >
-            <span>{saving ? "Saving…" : editingAccount ? "Save changes" : "Create account"}</span>
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row gap-sm">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving}
+              onClick={() => setModalOpen(false)}
+              className="w-full sm:w-auto min-h-[44px]"
+            >
+              <span>Cancel</span>
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={saving}
+              className="w-full sm:flex-1 min-h-[44px]"
+            >
+              <span>{saving ? "Saving…" : editingAccount ? "Save changes" : "Create account"}</span>
+            </Button>
+          </div>
         </form>
       </ResponsiveOverlay>
 
-      {/* Account Reconciliation / Adjustment Drawer */}
+      {/* Account Reconciliation / Adjustment Modal */}
       <ResponsiveOverlay
         open={Boolean(reconcileAccount)}
         onClose={() => setReconcileAccount(null)}
+        variant="modal"
         title={
           reconcileAccount
             ? `Reconcile ${reconcileAccount.name}`
@@ -509,8 +525,8 @@ export function AccountsClient({
                 }}
                 className={
                   adjMode === "MATCH_REAL_BALANCE"
-                    ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[34px]"
-                    : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
+                    ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[44px]"
+                    : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
                 }
               >
                 Match Real Balance
@@ -523,8 +539,8 @@ export function AccountsClient({
                 }}
                 className={
                   adjMode === "DIRECT_DELTA"
-                    ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[34px]"
-                    : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[34px]"
+                    ? "py-xs rounded-sm bg-surface-hover text-strong-accent font-label text-label-xs font-semibold min-h-[44px]"
+                    : "py-xs rounded-sm text-text-secondary font-label text-label-xs min-h-[44px]"
                 }
               >
                 Direct Adjustment (+/-)
@@ -563,9 +579,25 @@ export function AccountsClient({
               </p>
             ) : null}
 
-            <Button type="submit" variant="primary" disabled={adjSaving}>
-              <span>{adjSaving ? "Recording…" : "Record Adjustment"}</span>
-            </Button>
+            <div className="flex flex-col-reverse sm:flex-row gap-sm">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={adjSaving}
+                onClick={() => setReconcileAccount(null)}
+                className="w-full sm:w-auto min-h-[44px]"
+              >
+                <span>Cancel</span>
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={adjSaving}
+                className="w-full sm:flex-1 min-h-[44px]"
+              >
+                <span>{adjSaving ? "Recording…" : "Record Adjustment"}</span>
+              </Button>
+            </div>
           </form>
         ) : null}
       </ResponsiveOverlay>

@@ -104,6 +104,8 @@ export function SettingsClient({
   }
 
   function openNewCategory() {
+    setAccModalOpen(false);
+    setPersonModalOpen(false);
     setEditingCat(null);
     setParentForNew(null);
     setCatName("");
@@ -114,6 +116,8 @@ export function SettingsClient({
   }
 
   function openNewSubcategory(parent: CategoryDTO) {
+    setAccModalOpen(false);
+    setPersonModalOpen(false);
     setEditingCat(null);
     setParentForNew(parent);
     setCatName("");
@@ -124,6 +128,8 @@ export function SettingsClient({
   }
 
   function openEditCategory(cat: CategoryDTO) {
+    setAccModalOpen(false);
+    setPersonModalOpen(false);
     setEditingCat(cat);
     setParentForNew(null);
     setCatName(cat.name);
@@ -205,6 +211,8 @@ export function SettingsClient({
   }
 
   function openEditAccount(acc: AccountOptionDTO) {
+    setCatModalOpen(false);
+    setPersonModalOpen(false);
     setEditingAcc(acc);
     setAccName(acc.name);
     setAccType(acc.type);
@@ -216,6 +224,8 @@ export function SettingsClient({
   }
 
   function openNewAccount() {
+    setCatModalOpen(false);
+    setPersonModalOpen(false);
     setEditingAcc(null);
     setAccName("");
     setAccType("BANK");
@@ -306,6 +316,8 @@ export function SettingsClient({
   }
 
   function openNewPerson() {
+    setCatModalOpen(false);
+    setAccModalOpen(false);
     setEditingPerson(null);
     setPersonName("");
     setPersonPhone("");
@@ -315,6 +327,8 @@ export function SettingsClient({
   }
 
   function openEditPerson(p: PersonDTO) {
+    setCatModalOpen(false);
+    setAccModalOpen(false);
     setEditingPerson(p);
     setPersonName(p.name);
     setPersonPhone(p.phone ?? "");
@@ -780,6 +794,7 @@ export function SettingsClient({
       <ResponsiveOverlay
         open={catModalOpen}
         onClose={() => setCatModalOpen(false)}
+        variant="modal"
         title={
           editingCat
             ? `Edit ${editingCat.name}`
@@ -819,14 +834,25 @@ export function SettingsClient({
             </p>
           ) : null}
 
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={catSaving}
-            className="w-full min-h-[44px]"
-          >
-            <span>{catSaving ? "Saving…" : editingCat ? "Save changes" : "Create"}</span>
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row gap-sm">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={catSaving}
+              onClick={() => setCatModalOpen(false)}
+              className="w-full sm:w-auto min-h-[44px]"
+            >
+              <span>Cancel</span>
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={catSaving}
+              className="w-full sm:flex-1 min-h-[44px]"
+            >
+              <span>{catSaving ? "Saving…" : editingCat ? "Save changes" : "Create"}</span>
+            </Button>
+          </div>
         </form>
       </ResponsiveOverlay>
 
@@ -834,6 +860,7 @@ export function SettingsClient({
       <ResponsiveOverlay
         open={accModalOpen}
         onClose={() => setAccModalOpen(false)}
+        variant="modal"
         title={editingAcc ? `Edit ${editingAcc.name}` : "Add Account"}
       >
         <form onSubmit={handleSaveAccount} className="flex flex-col gap-lg" noValidate>
@@ -895,14 +922,25 @@ export function SettingsClient({
             </p>
           ) : null}
 
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={accSaving}
-            className="w-full min-h-[44px]"
-          >
-            <span>{accSaving ? "Saving…" : editingAcc ? "Save changes" : "Create account"}</span>
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row gap-sm">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={accSaving}
+              onClick={() => setAccModalOpen(false)}
+              className="w-full sm:w-auto min-h-[44px]"
+            >
+              <span>Cancel</span>
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={accSaving}
+              className="w-full sm:flex-1 min-h-[44px]"
+            >
+              <span>{accSaving ? "Saving…" : editingAcc ? "Save changes" : "Create account"}</span>
+            </Button>
+          </div>
         </form>
       </ResponsiveOverlay>
 
@@ -910,6 +948,7 @@ export function SettingsClient({
       <ResponsiveOverlay
         open={personModalOpen}
         onClose={() => setPersonModalOpen(false)}
+        variant="modal"
         title={editingPerson ? `Edit ${editingPerson.name}` : "Add Person"}
       >
         <form onSubmit={handleSavePerson} className="flex flex-col gap-lg" noValidate>
@@ -940,16 +979,27 @@ export function SettingsClient({
             </p>
           ) : null}
 
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={personSaving}
-            className="w-full min-h-[44px]"
-          >
-            <span>
-              {personSaving ? "Saving…" : editingPerson ? "Save changes" : "Add person"}
-            </span>
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row gap-sm">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={personSaving}
+              onClick={() => setPersonModalOpen(false)}
+              className="w-full sm:w-auto min-h-[44px]"
+            >
+              <span>Cancel</span>
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={personSaving}
+              className="w-full sm:flex-1 min-h-[44px]"
+            >
+              <span>
+                {personSaving ? "Saving…" : editingPerson ? "Save changes" : "Add person"}
+              </span>
+            </Button>
+          </div>
         </form>
       </ResponsiveOverlay>
     </VaultPage>

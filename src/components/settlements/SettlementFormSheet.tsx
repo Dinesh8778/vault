@@ -1240,24 +1240,35 @@ function SettlementFormContent({
         </p>
       ) : null}
 
-      <Button
-        type="submit"
-        variant="primary"
-        disabled={
-          submitting ||
-          isRepaymentBlocked ||
-          (exceedsAdvancePending && !allowOverpayment)
-        }
-        className="w-full min-h-[48px]"
-      >
-        <span>
-          {submitting
-            ? "Saving…"
-            : mode === "ADVANCE_GIVEN"
-            ? "Save money given"
-            : "Save settlement"}
-        </span>
-      </Button>
+      <div className="flex flex-col-reverse sm:flex-row gap-sm">
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={submitting}
+          onClick={onClose}
+          className="w-full sm:w-auto min-h-[48px]"
+        >
+          <span>Cancel</span>
+        </Button>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={
+            submitting ||
+            isRepaymentBlocked ||
+            (exceedsAdvancePending && !allowOverpayment)
+          }
+          className="w-full sm:flex-1 min-h-[48px]"
+        >
+          <span>
+            {submitting
+              ? "Saving…"
+              : mode === "ADVANCE_GIVEN"
+              ? "Save money given"
+              : "Save settlement"}
+          </span>
+        </Button>
+      </div>
     </form>
   );
 }

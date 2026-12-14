@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { MaterialIcon } from "./MaterialIcon";
+
+const OVERLAY_OPENED_EVENT = "vault:overlay-opened";
+const EMPTY_SUBSCRIBE = () => () => {};
 
 export interface ResponsiveOverlayProps {
   open: boolean;
@@ -25,22 +29,50 @@ const FOCUSABLE_SELECTOR = [
 
 /**
  * Stitch responsive dialog pattern:
- * - Mobile (< md): Bottom sheet anchored to bottom edge
- * - Desktop (>= md):
- *   - "drawer": right-aligned drawer with 1px hairline border
- *   - "modal": centered popup modal (~560px max-w, ~85vh max-h)
+ * - Mobile (< md): Bottom sheet anchored to bottom edge with safe-area padding
+ * - Desktop (>= md): Centered modal (~560px max-w, ~85vh max-h) with pinned header
+ *   and internal scrolling ("drawer" still supported if ever needed).
+ * Rendered into document.body via React Portal so parent overflow/transforms/stacking
+ * contexts never clip dialogs, and coordinates single-dialog presentation.
  */
 export function ResponsiveOverlay({
   open,
   onClose,
   onBackdropClick,
-  variant = "drawer",
+  variant = "modal",
   scrollableBody = true,
   title,
   subtitle,
   children,
 }: ResponsiveOverlayProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const overlayId = useId();
+  const isMounted = useSyncExternalStore(
+    EMPTY_SUBSCRIBE,
+    () => true,
+    () => false
+  );
+
+  // Prevent multiple overlays from stacking on top of each other.
+  useEffect(() => {
+    if (!open) return;
+
+    window.dispatchEvent(
+      new CustomEvent(OVERLAY_OPENED_EVENT, { detail: { id: overlayId } })
+    );
+
+    function handleOtherOverlayOpened(event: Event) {
+      const otherId = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (otherId && otherId !== overlayId) {
+        onClose();
+      }
+    }
+
+    window.addEventListener(OVERLAY_OPENED_EVENT, handleOtherOverlayOpened);
+    return () => {
+      window.removeEventListener(OVERLAY_OPENED_EVENT, handleOtherOverlayOpened);
+    };
+  }, [open, overlayId, onClose]);
 
   // Lock background scroll while overlay is open
   useEffect(() => {
@@ -78,7 +110,6 @@ export function ResponsiveOverlay({
       ).filter((el) => el.offsetParent !== null || el === document.activeElement);
     }
 
-    // Ensure focus starts inside the dialog if nothing inside it is already focused
     const rafId = window.requestAnimationFrame(() => {
       if (
         panelRef.current &&
@@ -131,11 +162,11 @@ export function ResponsiveOverlay({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || !isMounted) return null;
 
   const isModal = variant === "modal";
 
-  return (
+  return createPortal(
     <div
       className={
         isModal
@@ -187,13 +218,14 @@ export function ResponsiveOverlay({
         </div>
 
         {scrollableBody ? (
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-lg py-lg pb-2xl md:p-xl flex flex-col gap-lg">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-lg py-lg pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:p-xl flex flex-col gap-lg">
             {children}
           </div>
         ) : (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{children}</div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

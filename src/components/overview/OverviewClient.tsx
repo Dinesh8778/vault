@@ -63,16 +63,19 @@ export function OverviewClient({
   }
 
   function openCreateSheet() {
+    setReserveModalOpen(false);
     setEditingTx(null);
     setSheetOpen(true);
   }
 
   function openEditSheet(tx: TransactionDTO) {
+    setReserveModalOpen(false);
     setEditingTx(tx);
     setSheetOpen(true);
   }
 
   function openReserveModal() {
+    setSheetOpen(false);
     setReserveRupees(
       paiseToDecimalString(overview.safeToSpend.monthlyReservePaise)
     );
@@ -671,6 +674,7 @@ export function OverviewClient({
       <ResponsiveOverlay
         open={reserveModalOpen}
         onClose={() => setReserveModalOpen(false)}
+        variant="modal"
         title="Monthly Reserve"
         subtitle="Set aside cash excluded from Safe-to-Spend; money owed to you is already excluded."
       >
@@ -689,14 +693,25 @@ export function OverviewClient({
             </p>
           ) : null}
 
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={reserveSaving}
-            className="w-full min-h-[44px]"
-          >
-            <span>{reserveSaving ? "Saving…" : "Save reserve"}</span>
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row gap-sm">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={reserveSaving}
+              onClick={() => setReserveModalOpen(false)}
+              className="w-full sm:w-auto min-h-[44px]"
+            >
+              <span>Cancel</span>
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={reserveSaving}
+              className="w-full sm:flex-1 min-h-[44px]"
+            >
+              <span>{reserveSaving ? "Saving…" : "Save reserve"}</span>
+            </Button>
+          </div>
         </form>
       </ResponsiveOverlay>
     </VaultPage>

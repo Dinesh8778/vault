@@ -73,7 +73,7 @@ export function TransactionFormSheet({
       open={open}
       onClose={handleClose}
       onBackdropClick={handleBackdropClick}
-      variant={isEditing ? "drawer" : "modal"}
+      variant="modal"
       scrollableBody={false}
       title={isEditing ? "Edit Transaction" : "Quick Add"}
       subtitle={
@@ -1125,7 +1125,7 @@ function TransactionFormContent({
       {/* Sticky Footer: Error/Status + Always-reachable Save Actions */}
       <div
         data-testid="quick-add-sticky-footer"
-        className="shrink-0 border-t border-border bg-surface px-lg md:px-xl py-md pb-lg md:pb-md flex flex-col gap-sm"
+        className="shrink-0 border-t border-border bg-surface px-lg md:px-xl py-md pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-md flex flex-col gap-sm"
       >
         {error ? (
           <p role="alert" className="font-body text-body-sm text-negative">
@@ -1149,15 +1149,26 @@ function TransactionFormContent({
         </Button>
 
         {!isEditing ? (
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={submitting}
-            onClick={() => void saveTransaction(true)}
-            className="w-full min-h-[44px]"
-          >
-            <span>Save and add another</span>
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row gap-sm">
+            <Button
+              type="button"
+              variant="tertiary"
+              disabled={submitting}
+              onClick={onClose}
+              className="w-full sm:w-auto min-h-[44px]"
+            >
+              <span>Cancel</span>
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={submitting}
+              onClick={() => void saveTransaction(true)}
+              className="w-full sm:flex-1 min-h-[44px]"
+            >
+              <span>Save and add another</span>
+            </Button>
+          </div>
         ) : confirmDelete ? (
           <div className="flex items-center gap-sm pt-xs">
             <Button
@@ -1180,15 +1191,26 @@ function TransactionFormContent({
             </Button>
           </div>
         ) : (
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={submitting}
-            onClick={() => setConfirmDelete(true)}
-            className="w-full min-h-[44px]"
-          >
-            <span>Delete entry</span>
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row gap-sm">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={submitting}
+              onClick={onClose}
+              className="w-full sm:w-auto min-h-[44px]"
+            >
+              <span>Cancel</span>
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={submitting}
+              onClick={() => setConfirmDelete(true)}
+              className="w-full sm:flex-1 min-h-[44px]"
+            >
+              <span>Delete entry</span>
+            </Button>
+          </div>
         )}
       </div>
     </form>

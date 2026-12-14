@@ -592,6 +592,7 @@ export function MergeReviewClient({
       <ResponsiveOverlay
         open={Boolean(manualMergeItem)}
         onClose={() => setManualMergeItem(null)}
+        variant="modal"
         title="Pick Existing Transaction"
       >
         {manualMergeItem ? (
@@ -655,15 +656,26 @@ export function MergeReviewClient({
               </label>
             ) : null}
 
-            <Button
-              variant="primary"
-              disabled={!manualTxId || busyId === manualMergeItem.id}
-              onClick={() =>
-                void handleMerge(manualMergeItem.id, manualTxId, applyShareOnMerge)
-              }
-            >
-              <span>Merge Into Chosen Transaction</span>
-            </Button>
+            <div className="flex flex-col-reverse sm:flex-row gap-sm">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setManualMergeItem(null)}
+                className="w-full sm:w-auto min-h-[44px]"
+              >
+                <span>Cancel</span>
+              </Button>
+              <Button
+                variant="primary"
+                disabled={!manualTxId || busyId === manualMergeItem.id}
+                onClick={() =>
+                  void handleMerge(manualMergeItem.id, manualTxId, applyShareOnMerge)
+                }
+                className="w-full sm:flex-1 min-h-[44px]"
+              >
+                <span>Merge Into Chosen Transaction</span>
+              </Button>
+            </div>
           </div>
         ) : null}
       </ResponsiveOverlay>
@@ -672,6 +684,7 @@ export function MergeReviewClient({
       <ResponsiveOverlay
         open={Boolean(createItem)}
         onClose={() => setCreateItem(null)}
+        variant="modal"
         title="Create Missing Transaction"
       >
         <form onSubmit={submitCreateMissing} className="flex flex-col gap-md">
@@ -755,9 +768,25 @@ export function MergeReviewClient({
             </p>
           ) : null}
 
-          <Button type="submit" variant="primary" disabled={busyId === createItem?.id}>
-            <span>Create Transaction & Resolve</span>
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row gap-sm">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busyId === createItem?.id}
+              onClick={() => setCreateItem(null)}
+              className="w-full sm:w-auto min-h-[44px]"
+            >
+              <span>Cancel</span>
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={busyId === createItem?.id}
+              className="w-full sm:flex-1 min-h-[44px]"
+            >
+              <span>Create Transaction & Resolve</span>
+            </Button>
+          </div>
         </form>
       </ResponsiveOverlay>
     </VaultPage>
