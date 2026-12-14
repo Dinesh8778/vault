@@ -42,40 +42,6 @@ export async function createAccountAdjustment(
   adjustment: AccountAdjustmentDTO;
   account: AccountWithBalanceDTO;
 }> {
-  const { accounts } = await listAccountsWithBalances({ includeInactive: true });
-  const targetAccount = accounts.find((a) => a.id === accountId);
-  if (!targetAccount) {
-    throw new ServiceError(404, "ACCOUNT_NOT_FOUND", "Account not found.");
-  }
-
-  let deltaPaise: bigint;
-  let realBalanceAfterPaise: bigint;
-
-  if (input.mode === "MATCH_REAL_BALANCE") {
-    const targetReal =
-      input.targetRealBalancePaise ?? input.targetRealBalanceRupees!;
-    const currentBalance = BigInt(targetAccount.balancePaise);
-    deltaPaise = targetReal - currentBalance;
-    if (deltaPaise === 0n) {
-      throw new ServiceError(
-        400,
-        "NO_ADJUSTMENT_NEEDED",
-        "Account balance already matches the specified real balance."
-      );
-    }
-    realBalanceAfterPaise = targetReal;
-  } else {
-    deltaPaise = (input.amountPaise ?? input.amountRupees)!;
-    if (deltaPaise === 0n) {
-      throw new ServiceError(
-        400,
-        "INVALID_ADJUSTMENT_AMOUNT",
-        "Adjustment amount must be non-zero."
-      );
-    }
-    realBalanceAfterPaise = BigInt(targetAccount.balancePaise) + deltaPaise;
-  }
-
   const trimmedNote = input.note.trim();
   if (!trimmedNote) {
     throw new ServiceError(
@@ -86,6 +52,40 @@ export async function createAccountAdjustment(
   }
 
   const created = await prisma.$transaction(async (tx) => {
+    const { accounts } = await listAccountsWithBalances({ includeInactive: true, accountId }, tx);
+    const targetAccount = accounts.find((a) => a.id === accountId);
+    if (!targetAccount) {
+      throw new ServiceError(404, "ACCOUNT_NOT_FOUND", "Account not found.");
+    }
+
+    let deltaPaise: bigint;
+    let realBalanceAfterPaise: bigint;
+
+    if (input.mode === "MATCH_REAL_BALANCE") {
+      const targetReal =
+        input.targetRealBalancePaise ?? input.targetRealBalanceRupees!;
+      const currentBalance = BigInt(targetAccount.balancePaise);
+      deltaPaise = targetReal - currentBalance;
+      if (deltaPaise === 0n) {
+        throw new ServiceError(
+          400,
+          "NO_ADJUSTMENT_NEEDED",
+          "Account balance already matches the specified real balance."
+        );
+      }
+      realBalanceAfterPaise = targetReal;
+    } else {
+      deltaPaise = (input.amountPaise ?? input.amountRupees)!;
+      if (deltaPaise === 0n) {
+        throw new ServiceError(
+          400,
+          "INVALID_ADJUSTMENT_AMOUNT",
+          "Adjustment amount must be non-zero."
+        );
+      }
+      realBalanceAfterPaise = BigInt(targetAccount.balancePaise) + deltaPaise;
+    }
+
     const adj = await tx.accountAdjustment.create({
       data: {
         accountId,
@@ -108,7 +108,7 @@ export async function createAccountAdjustment(
     });
 
     return adj;
-  });
+  }, { isolationLevel: "Serializable" });
 
   const refreshed = await listAccountsWithBalances({ includeInactive: true });
   const updatedAccount = refreshed.accounts.find((a) => a.id === accountId)!;

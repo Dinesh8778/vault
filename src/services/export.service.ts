@@ -2,6 +2,15 @@ import { formatInrFromPaise } from "@/lib/money";
 import { formatIstDateIso } from "./balance";
 import type { TransactionDTO } from "./transactions.service";
 
+export type CsvTransaction = Pick<TransactionDTO,
+  "occurredAt" | "type" | "accountName" | "toAccountName" | "paidByPersonName" |
+  "categoryName" | "subcategoryName" | "note" | "place" | "fromPlace" | "toPlace" |
+  "tripName" | "isShared" | "settlementStatus"
+> & {
+  amountPaise: bigint | number;
+  shares: ReadonlyArray<{ personName: string }>;
+};
+
 export const TRANSACTION_CSV_HEADERS = [
   "Date",
   "Type",
@@ -27,7 +36,7 @@ export function escapeCsvCell(value: string): string {
   return safe;
 }
 
-function formatCsvAccount(tx: TransactionDTO): string {
+function formatCsvAccount(tx: CsvTransaction): string {
   if (tx.type === "TRANSFER") {
     return `${tx.accountName ?? "Unknown"} -> ${tx.toAccountName ?? "Unknown"}`;
   }
@@ -37,7 +46,7 @@ function formatCsvAccount(tx: TransactionDTO): string {
   return tx.accountName ?? "";
 }
 
-function formatCsvPlace(tx: TransactionDTO): string {
+function formatCsvPlace(tx: CsvTransaction): string {
   if (tx.place && tx.fromPlace && tx.toPlace) {
     return `${tx.place} (${tx.fromPlace} -> ${tx.toPlace})`;
   }
@@ -48,7 +57,7 @@ function formatCsvPlace(tx: TransactionDTO): string {
   return "";
 }
 
-function formatCsvPerson(tx: TransactionDTO): string {
+function formatCsvPerson(tx: CsvTransaction): string {
   const peopleNames: string[] = [];
   if (tx.paidByPersonName) {
     peopleNames.push(`Payer: ${tx.paidByPersonName}`);
@@ -61,7 +70,7 @@ function formatCsvPerson(tx: TransactionDTO): string {
   return peopleNames.join(", ");
 }
 
-function formatCsvSettlementStatus(tx: TransactionDTO): string {
+function formatCsvSettlementStatus(tx: CsvTransaction): string {
   if (!tx.isShared || !tx.settlementStatus) return "";
   if (tx.settlementStatus === "PENDING") return "Pending";
   if (tx.settlementStatus === "PARTIALLY_SETTLED") return "Partially settled";
@@ -73,8 +82,8 @@ function formatCsvSettlementStatus(tx: TransactionDTO): string {
  * Formats ledger transactions into RFC 4180 CSV with UTF-8 BOM and readable INR amounts
  * converted directly from integer paise (`bigint`).
  */
-export function formatTransactionsCsv(
-  transactions: ReadonlyArray<TransactionDTO>
+export function formatTransactionsCsv<T extends CsvTransaction>(
+  transactions: ReadonlyArray<T>
 ): string {
   const lines: string[] = [
     TRANSACTION_CSV_HEADERS.map((h) => escapeCsvCell(h)).join(","),

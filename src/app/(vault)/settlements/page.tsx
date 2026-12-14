@@ -28,6 +28,7 @@ export default async function SettlementsPage() {
     pendingCount: 0,
     owedToMe: [],
     youOwe: [],
+    shares: [],
     recentSettlements: [],
   };
   let people: Awaited<ReturnType<typeof listPeople>> = [];

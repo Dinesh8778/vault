@@ -9,13 +9,21 @@ import { MaterialIcon } from "@/components/ui/MaterialIcon";
 import { formatDateFull } from "@/lib/date";
 import { formatInrFromPaise } from "@/lib/money";
 import type { AccountOptionDTO } from "@/services/accounts.service";
-import type { AdvancesSummaryDTO } from "@/services/advances.service";
+import type { AdvanceRecordDTO, AdvancesSummaryDTO } from "@/services/advances.service";
 import type { PersonDTO } from "@/services/people.service";
 import type {
-  PersonSettlementSummaryDTO,
+  PersonShareItemDTO,
   SettlementsSummaryDTO,
 } from "@/services/settlements.service";
 import { buildUnifiedOwedToMeEntries } from "@/services/shared";
+import {
+  DeleteShareButton,
+  SettlementDeleteModal,
+  shareDescription,
+  sharedRepaymentTarget,
+  useSettlementDeletion,
+  type SettlementDeleteTarget,
+} from "./SettlementDeleteModal";
 import {
   SettlementFormSheet,
   type RepaymentTargetType,
@@ -44,7 +52,6 @@ export function SettlementsClient({
   );
   const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
   const accounts = initialAccounts;
-  const [filterTab, setFilterTab] = useState<"PENDING" | "SETTLED">("PENDING");
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [presetPersonId, setPresetPersonId] = useState<string | undefined>();
@@ -57,6 +64,10 @@ export function SettlementsClient({
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { requestDeleteRecord, modalProps } = useSettlementDeletion(refreshData, (message) => {
+    setErrorMessage(null);
+    setStatusMessage(message);
+  });
 
   async function refreshData() {
     const [sumRes, advRes] = await Promise.all([
@@ -69,6 +80,7 @@ export function SettlementsClient({
     if (advRes.ok) {
       setAdvancesSummary((await advRes.json()) as AdvancesSummaryDTO);
     }
+    return sumRes.ok && advRes.ok;
   }
 
   function openNewAdvance(
@@ -83,34 +95,6 @@ export function SettlementsClient({
     setSheetOpen(true);
   }
 
-  async function handleUndoAdvance(id: string) {
-    setErrorMessage(null);
-    const res = await fetch(`/api/advances/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      setStatusMessage("Advance undone and account balance restored.");
-      await refreshData();
-    } else {
-      const json = (await res.json()) as { error?: { message?: string } };
-      setErrorMessage(json.error?.message ?? "Could not undo advance.");
-    }
-  }
-
-  async function handleUndoAdvanceRepayment(id: string) {
-    setErrorMessage(null);
-    const res = await fetch(`/api/advances/repayments/${id}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      setStatusMessage(
-        "Advance repayment undone, pending balance restored, and receiving account updated."
-      );
-      await refreshData();
-    } else {
-      const json = (await res.json()) as { error?: { message?: string } };
-      setErrorMessage(json.error?.message ?? "Could not undo advance repayment.");
-    }
-  }
-
   function openNewSettlement() {
     setPresetPersonId(undefined);
     setPresetDirection("RECEIVED");
@@ -120,13 +104,14 @@ export function SettlementsClient({
   }
 
   function openQuickSettle(
-    item: PersonSettlementSummaryDTO,
+    personId: string,
+    remainingPaise: number,
     direction: "RECEIVED" | "PAID"
   ) {
-    setPresetPersonId(item.personId);
+    setPresetPersonId(personId);
     setPresetDirection(direction);
     setPresetRepaymentTarget("SHARED_EXPENSE");
-    setPresetAmountPaise(item.remainingPaise);
+    setPresetAmountPaise(remainingPaise);
     setSheetOpen(true);
   }
 
@@ -166,14 +151,6 @@ export function SettlementsClient({
     );
   }
 
-  async function handleDeleteSettlement(id: string) {
-    const res = await fetch(`/api/settlements/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      setStatusMessage("Settlement undone and pending amounts restored.");
-      await refreshData();
-    }
-  }
-
   const pendingByPerson: Record<string, { receivedPaise: number; paidPaise: number }> = {};
   for (const item of summary.owedToMe) {
     pendingByPerson[item.personId] = {
@@ -203,31 +180,35 @@ export function SettlementsClient({
     );
   }
 
-  const filterList = (list: ReadonlyArray<PersonSettlementSummaryDTO>) =>
-    filterTab === "PENDING"
-      ? list.filter((p) => p.remainingPaise > 0)
-      : list.filter((p) => p.remainingPaise === 0);
-
   const unifiedOwed = buildUnifiedOwedToMeEntries({
     sharedOwedToMe: summary.owedToMe,
     advancesByPerson: advancesSummary.advancesByPerson,
     advances: advancesSummary.advances,
   });
 
-  const visibleUnifiedOwed =
-    filterTab === "PENDING"
-      ? unifiedOwed.entries.filter((e) => e.totalRemainingPaise > 0)
-      : unifiedOwed.entries.filter((e) => e.totalRemainingPaise === 0);
-
-  const visibleYouOwe = filterList(summary.youOwe);
-
-  const pendingUnifiedOwedCount = unifiedOwed.entries.filter(
-    (e) => e.totalRemainingPaise > 0
-  ).length;
-  const pendingYouOweCount = summary.youOwe.filter(
-    (p) => p.remainingPaise > 0
-  ).length;
-  const combinedPendingCount = pendingUnifiedOwedCount + pendingYouOweCount;
+  const activeShares = summary.shares.filter((share) => share.remainingPaise > 0);
+  const activeReceivables = groupByPerson(activeShares.filter((share) => share.direction === "RECEIVED"));
+  const activePayables = groupByPerson(activeShares.filter((share) => share.direction === "PAID"));
+  const outstandingAdvances = advancesSummary.advances.filter((advance) => advance.remainingPaise > 0);
+  const activeAdvances = groupByPerson(outstandingAdvances);
+  const shareRepaymentActions = assignRepaymentActions(
+    activeShares.map((share) => ({ id: share.shareId, repayments: share.repayments })),
+    summary.recentSettlements.map(sharedRepaymentTarget)
+  );
+  const advanceRepaymentActions = assignRepaymentActions(
+    outstandingAdvances,
+    advancesSummary.recentRepayments.map((repayment) => ({ ...repayment, kind: "ADVANCE_REPAYMENT" }))
+  );
+  const visibleUnifiedOwed = unifiedOwed.entries.filter((entry) => entry.totalRemainingPaise > 0);
+  const visibleYouOwe = summary.youOwe.filter((person) => person.remainingPaise > 0);
+  const shareNames = new Map([...summary.owedToMe, ...summary.youOwe].map((person) => [person.personId, person.name]));
+  const completedBalances: BalanceRecord[] = [
+    ...summary.shares
+      .filter((share) => share.status === "SETTLED" && share.remainingPaise === 0)
+      .map((share) => ({ share, personName: shareNames.get(share.personId) ?? "Unknown person" })),
+    ...advancesSummary.advances.filter((advance) => advance.status === "SETTLED" && advance.remainingPaise === 0),
+  ];
+  completedBalances.sort((a, b) => completionDate(b).localeCompare(completionDate(a)));
   const combinedNetReceivablePaise =
     unifiedOwed.totalPendingOwedPaise - summary.totalYouOwePaise;
 
@@ -256,39 +237,6 @@ export function SettlementsClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-sm">
-          <div
-            role="tablist"
-            aria-label="Settlement view"
-            className="flex items-center bg-surface border border-border rounded p-xs gap-xs"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filterTab === "PENDING"}
-              onClick={() => setFilterTab("PENDING")}
-              className={
-                filterTab === "PENDING"
-                  ? "px-md py-xs min-h-[44px] rounded-sm bg-surface-raised text-on-surface font-label text-label-md"
-                  : "px-md py-xs min-h-[44px] rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
-              }
-            >
-              Pending ({combinedPendingCount})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filterTab === "SETTLED"}
-              onClick={() => setFilterTab("SETTLED")}
-              className={
-                filterTab === "SETTLED"
-                  ? "px-md py-xs min-h-[44px] rounded-sm bg-surface-raised text-on-surface font-label text-label-md"
-                  : "px-md py-xs min-h-[44px] rounded-sm text-text-secondary hover:text-on-surface font-label text-label-md"
-              }
-            >
-              Settled
-            </button>
-          </div>
-
           <Button
             variant="secondary"
             onClick={() => openNewAdvance("MONEY_GIVEN")}
@@ -382,25 +330,17 @@ export function SettlementsClient({
           {visibleUnifiedOwed.length === 0 ? (
             <div className="p-xl">
               <p className="font-body text-body-sm text-text-secondary">
-                {filterTab === "PENDING"
-                  ? "You are owed nothing right now."
-                  : "No settled people yet."}
+                You are owed nothing right now.
               </p>
             </div>
           ) : (
             <div className="divide-y divide-border">
               {visibleUnifiedOwed.map((entry) => {
-                const showShared =
-                  entry.sharedExpense !== null &&
-                  (filterTab === "SETTLED" || entry.sharedExpense.remainingPaise > 0);
-                const showAdvance =
-                  entry.advance !== null &&
-                  (filterTab === "SETTLED" || entry.advance.remainingPaise > 0);
-                const hasBothVisible = showShared && showAdvance;
-                const displayTotal =
-                  filterTab === "PENDING"
-                    ? entry.totalRemainingPaise
-                    : entry.totalOriginalPaise;
+                const shares = activeReceivables.get(entry.personId) ?? [];
+                const advances = activeAdvances.get(entry.personId) ?? [];
+                const hasPaid = shares.some((share) => share.allocatedPaise > 0) ||
+                  advances.some((advance) => advance.repaidPaise > 0);
+                const sharedRemaining = entry.sharedExpense?.remainingPaise ?? 0;
 
                 return (
                   <div
@@ -417,110 +357,48 @@ export function SettlementsClient({
                         >
                           {entry.name}
                         </Link>
-                        {!hasBothVisible && showAdvance && entry.advance ? (
-                          <Badge variant="info">ADVANCE</Badge>
-                        ) : null}
-                        {!hasBothVisible && showShared && entry.sharedExpense ? (
-                          <Badge variant="neutral">SHARED EXPENSE</Badge>
-                        ) : null}
-                        <StatusBadge status={entry.combinedStatus} />
+                        <StatusBadge status={hasPaid ? "PARTIALLY_SETTLED" : "PENDING"} />
                       </div>
 
                       <span className="font-mono text-mono-md text-strong-accent tabular-nums self-center">
-                        {formatInrFromPaise(displayTotal)}
+                        {formatInrFromPaise(entry.totalRemainingPaise)}
                       </span>
                     </div>
 
                     {/* Source Details */}
                     <div className="flex flex-col gap-sm">
-                      {showShared && entry.sharedExpense ? (
-                        <div className="bg-surface-raised border border-border rounded p-md flex flex-col gap-xs">
-                          <div className="flex flex-wrap items-center justify-between gap-sm">
-                            <div className="flex items-center gap-xs">
-                              <Badge variant="neutral">SHARED EXPENSE</Badge>
-                              <StatusBadge status={entry.sharedExpense.status} />
-                            </div>
-                            <span className="font-mono text-mono-sm text-on-surface tabular-nums">
-                              Remaining{" "}
-                              {formatInrFromPaise(entry.sharedExpense.remainingPaise)}
-                            </span>
-                          </div>
-                          <span className="font-body text-body-sm text-text-secondary">
-                            {entry.sharedExpense.description}
-                          </span>
-                          <span className="font-mono text-mono-xs text-text-secondary tabular-nums">
-                            Original:{" "}
-                            {formatInrFromPaise(entry.sharedExpense.originalPaise)} ·
-                            Paid: {formatInrFromPaise(entry.sharedExpense.paidPaise)} ·
-                            Remaining:{" "}
-                            {formatInrFromPaise(entry.sharedExpense.remainingPaise)}
-                          </span>
-                        </div>
-                      ) : null}
-
-                      {showAdvance && entry.advance ? (
-                        <div className="bg-surface-raised border border-border rounded p-md flex flex-col gap-xs">
-                          <div className="flex flex-wrap items-center justify-between gap-sm">
-                            <div className="flex items-center gap-xs">
-                              <Badge variant="info">ADVANCE</Badge>
-                              <StatusBadge status={entry.advance.status} />
-                            </div>
-                            <span className="font-mono text-mono-sm text-on-surface tabular-nums">
-                              Remaining{" "}
-                              {formatInrFromPaise(entry.advance.remainingPaise)}
-                            </span>
-                          </div>
-                          <span className="font-body text-body-sm text-text-secondary">
-                            {entry.advance.description}
-                          </span>
-                          <span className="font-mono text-mono-xs text-text-secondary tabular-nums">
-                            Original:{" "}
-                            {formatInrFromPaise(entry.advance.originalPaise)} · Paid:{" "}
-                            {formatInrFromPaise(entry.advance.paidPaise)} · Remaining:{" "}
-                            {formatInrFromPaise(entry.advance.remainingPaise)}
-                          </span>
-                        </div>
-                      ) : null}
-
-                      {hasBothVisible ? (
-                        <p className="font-mono text-mono-sm text-on-surface tabular-nums">
-                          Total remaining:{" "}
-                          {formatInrFromPaise(entry.totalRemainingPaise)}
-                        </p>
-                      ) : null}
+                      {shares.map((share) => (
+                        <SettlementBalanceRow
+                          key={share.shareId}
+                          record={{ share, personName: entry.name }}
+                          repaymentActions={shareRepaymentActions}
+                          onDelete={requestDeleteRecord}
+                        />
+                      ))}
+                      {advances.map((advance) => (
+                        <SettlementBalanceRow
+                          key={advance.id}
+                          record={advance}
+                          repaymentActions={advanceRepaymentActions}
+                          onDelete={requestDeleteRecord}
+                        />
+                      ))}
                     </div>
 
                     {/* Row Actions */}
                     <div className="flex flex-wrap items-center justify-end gap-sm pt-xs border-t border-border">
-                      {showShared &&
-                      entry.sharedExpense &&
-                      entry.sharedExpense.remainingPaise > 0 ? (
+                      {sharedRemaining > 0 ? (
                         <Button
                           variant="secondary"
                           onClick={() =>
-                            openQuickSettle(
-                              {
-                                personId: entry.personId,
-                                name: entry.name,
-                                totalOwedPaise: entry.sharedExpense!.originalPaise,
-                                totalSettledPaise: entry.sharedExpense!.paidPaise,
-                                remainingPaise: entry.sharedExpense!.remainingPaise,
-                                status: entry.sharedExpense!.status,
-                                shareCount: entry.sharedExpense!.shareCount,
-                                latestSummary: null,
-                                latestOccurredAt: null,
-                              },
-                              "RECEIVED"
-                            )
+                            openQuickSettle(entry.personId, sharedRemaining, "RECEIVED")
                           }
                         >
                           <span>Mark as Paid</span>
                         </Button>
                       ) : null}
 
-                      {showAdvance &&
-                      entry.advance &&
-                      entry.advance.remainingPaise > 0 ? (
+                      {advances.length > 0 ? (
                         <Button
                           variant="secondary"
                           onClick={() =>
@@ -529,22 +407,6 @@ export function SettlementsClient({
                         >
                           <span>Repayment received</span>
                         </Button>
-                      ) : null}
-
-                      {showAdvance &&
-                      entry.advance &&
-                      entry.advance.undoableAdvanceIds.length > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleUndoAdvance(
-                              entry.advance!.undoableAdvanceIds[0]
-                            )
-                          }
-                          className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-text-secondary hover:text-negative"
-                        >
-                          Undo
-                        </button>
                       ) : null}
 
                       <Link
@@ -563,7 +425,10 @@ export function SettlementsClient({
         </section>
 
         {/* YOU OWE */}
-        <section className="col-span-12 lg:col-span-5 bg-surface border border-border rounded-lg overflow-hidden">
+        <section
+          aria-label="You owe"
+          className="col-span-12 lg:col-span-5 bg-surface border border-border rounded-lg overflow-hidden"
+        >
           <div className="px-xl py-lg border-b border-border flex items-center justify-between">
             <div className="flex flex-col gap-xs">
               <span className="font-label text-label-xs uppercase text-text-secondary">
@@ -582,9 +447,7 @@ export function SettlementsClient({
           {visibleYouOwe.length === 0 ? (
             <div className="p-xl">
               <p className="font-body text-body-sm text-text-secondary">
-                {filterTab === "PENDING"
-                  ? "You owe nothing right now."
-                  : "No settled outgoing debts yet."}
+                You owe nothing right now.
               </p>
             </div>
           ) : (
@@ -603,21 +466,22 @@ export function SettlementsClient({
                       >
                         {item.name}
                       </Link>
-                      <span className="font-body text-body-sm text-text-secondary">
-                        {item.latestSummary ?? "Shared expense"} · {item.shareCount}{" "}
-                        {item.shareCount === 1 ? "share" : "shares"}
-                      </span>
                     </div>
                     <span className="font-mono text-mono-md text-negative tabular-nums">
-                      {formatInrFromPaise(
-                        filterTab === "PENDING"
-                          ? item.remainingPaise
-                          : item.totalOwedPaise
-                      )}
+                      {formatInrFromPaise(item.remainingPaise)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between pt-sm border-t border-border">
-                    <StatusBadge status={item.status} />
+                  <div className="flex flex-col gap-sm">
+                    {activePayables.get(item.personId)?.map((share) => (
+                      <SettlementBalanceRow
+                        key={share.shareId}
+                        record={{ share, personName: item.name }}
+                        repaymentActions={shareRepaymentActions}
+                        onDelete={requestDeleteRecord}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-end pt-sm border-t border-border">
                     <div className="flex items-center gap-sm">
                       <Link
                         href={`/settlements/${item.personId}`}
@@ -626,14 +490,12 @@ export function SettlementsClient({
                       >
                         View
                       </Link>
-                      {item.remainingPaise > 0 ? (
-                        <Button
-                          variant="primary"
-                          onClick={() => openQuickSettle(item, "PAID")}
-                        >
-                          <span>Mark as Paid</span>
-                        </Button>
-                      ) : null}
+                      <Button
+                        variant="primary"
+                        onClick={() => openQuickSettle(item.personId, item.remainingPaise, "PAID")}
+                      >
+                        <span>Mark as Paid</span>
+                      </Button>
                     </div>
                   </div>
                 </div>
@@ -643,113 +505,25 @@ export function SettlementsClient({
         </section>
       </div>
 
-      {/* Advance Repayments History */}
-      {advancesSummary.recentRepayments.length > 0 ? (
-        <section className="flex flex-col gap-sm">
-          <span className="font-label text-label-xs uppercase text-text-secondary">
-            RECENT ADVANCE REPAYMENTS (EXCLUDED FROM INCOME)
-          </span>
-          <div className="bg-surface border border-border rounded-lg divide-y divide-border">
-            {advancesSummary.recentRepayments.map((rep) => (
-              <div
-                key={rep.id}
-                className="p-md md:px-xl flex flex-wrap items-center justify-between gap-md"
-              >
-                <div className="flex flex-col gap-xs">
-                  <div className="flex flex-wrap items-center gap-sm">
-                    <span className="font-body text-body-md font-medium text-on-surface">
-                      {rep.personName}
-                    </span>
-                    <Badge variant={rep.status === "SETTLED" ? "success" : "info"}>
-                      Status: {rep.status === "SETTLED" ? "Settled" : "Partial"}
-                    </Badge>
-                    <Badge variant="neutral">
-                      {rep.paymentMethod === "CASH" ? "Cash" : "UPI"}
-                    </Badge>
-                  </div>
-                  <span className="font-body text-body-sm text-text-secondary">
-                    Advance repayment · {formatInrFromPaise(rep.amountPaise)} received into{" "}
-                    {rep.accountName} · {formatDateFull(rep.occurredAt)}
-                    {rep.overpaymentPaise > 0
-                      ? ` · Overpayment: ${formatInrFromPaise(rep.overpaymentPaise)}`
-                      : ""}
-                    {rep.note ? ` · ${rep.note}` : ""}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-md">
-                  <span className="font-mono text-mono-md text-strong-accent tabular-nums">
-                    +{formatInrFromPaise(rep.amountPaise)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleUndoAdvanceRepayment(rep.id)}
-                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-text-secondary hover:text-negative"
-                  >
-                    Undo
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {/* Recent Settlement History */}
-      {summary.recentSettlements.length > 0 ? (
-        <section className="flex flex-col gap-sm">
-          <span className="font-label text-label-xs uppercase text-text-secondary">
-            RECENT SETTLEMENT PAYMENTS (EXCLUDED FROM INCOME/EXPENSE)
-          </span>
-          <div className="bg-surface border border-border rounded-lg divide-y divide-border">
-            {summary.recentSettlements.map((s) => (
-              <div
-                key={s.id}
-                className="p-md md:px-xl flex flex-wrap items-center justify-between gap-md"
-              >
-                <div className="flex flex-col gap-xs">
-                  <div className="flex items-center gap-sm">
-                    <Link
-                      href={`/settlements/${s.personId}`}
-                      prefetch={false}
-                      className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent"
-                    >
-                      {s.personName}
-                    </Link>
-                    <Badge variant={s.direction === "RECEIVED" ? "success" : "warning"}>
-                      {s.direction === "RECEIVED" ? "Received" : "Paid"}
-                    </Badge>
-                  </div>
-                  <span className="font-body text-body-sm text-text-secondary">
-                    {formatDateFull(s.occurredAt)} · {s.accountName} · Allocated to{" "}
-                    {s.allocations.length}{" "}
-                    {s.allocations.length === 1 ? "share" : "shares"}
-                    {s.note ? ` · ${s.note}` : ""}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-md">
-                  <span
-                    className={`font-mono text-mono-md tabular-nums ${
-                      s.direction === "RECEIVED" ? "text-strong-accent" : "text-negative"
-                    }`}
-                  >
-                    {s.direction === "RECEIVED" ? "+" : "-"}
-                    {formatInrFromPaise(s.amountPaise)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteSettlement(s.id)}
-                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-text-secondary hover:text-negative"
-                  >
-                    Undo
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      <section aria-labelledby="completed-settlements" className="flex flex-col gap-sm">
+        <h2 id="completed-settlements" className="font-label text-label-xs uppercase text-text-secondary">
+          Completed Settlements
+        </h2>
+        <div className="bg-surface border border-border rounded-lg divide-y divide-border">
+          {completedBalances.length > 0 ? (
+            completedBalances.map((record) => (
+              <SettlementBalanceRow
+                key={"share" in record ? `share-${record.share.shareId}` : `advance-${record.id}`}
+                record={record}
+                onDelete={requestDeleteRecord}
+                history
+              />
+            ))
+          ) : (
+            <p className="p-xl font-body text-body-sm text-text-secondary">No completed settlements yet.</p>
+          )}
+        </div>
+      </section>
 
       <SettlementFormSheet
         open={sheetOpen}
@@ -765,7 +539,176 @@ export function SettlementsClient({
         onPersonCreated={handlePersonCreated}
         onSaved={handleSettlementSaved}
       />
+
+      <SettlementDeleteModal {...modalProps} />
     </VaultPage>
+  );
+}
+
+type BalanceRecord = { share: PersonShareItemDTO; personName: string } | AdvanceRecordDTO;
+type RepaymentActions = ReadonlyMap<string, { obligationId: string; target: SettlementDeleteTarget }>;
+
+function balanceDate(record: BalanceRecord) {
+  return "share" in record ? record.share.occurredAt : record.occurredAt;
+}
+
+function repaymentsFor(record: BalanceRecord) {
+  return "share" in record ? record.share.repayments : record.repayments;
+}
+
+function completionDate(record: BalanceRecord) {
+  return repaymentsFor(record)[0]?.occurredAt ?? balanceDate(record);
+}
+
+function assignRepaymentActions(
+  obligations: ReadonlyArray<{ id: string; repayments: ReadonlyArray<{ id: string }> }>,
+  targets: readonly SettlementDeleteTarget[]
+): RepaymentActions {
+  const byId = new Map(targets.map((target) => [target.id, target]));
+  const actions = new Map<string, { obligationId: string; target: SettlementDeleteTarget }>();
+  // A payment can fund multiple obligations. Its deletion reverses the whole payment.
+  for (const obligation of obligations) {
+    for (const repayment of obligation.repayments) {
+      const target = byId.get(repayment.id);
+      if (target) {
+        actions.set(repayment.id, { obligationId: obligation.id, target });
+        byId.delete(repayment.id);
+      }
+    }
+  }
+  return actions;
+}
+
+function groupByPerson<T extends { personId: string }>(records: readonly T[]) {
+  const groups = new Map<string, T[]>();
+  for (const record of records) {
+    const group = groups.get(record.personId);
+    if (group) group.push(record);
+    else groups.set(record.personId, [record]);
+  }
+  return groups;
+}
+
+function repaymentAccount(repayment: ReturnType<typeof repaymentsFor>[number]) {
+  if (!("paymentMethod" in repayment)) return repayment.accountName;
+  return `${repayment.accountName} (${repayment.paymentMethod === "CASH" ? "Cash" : "UPI"})`;
+}
+
+function SettlementBalanceRow({ record, onDelete, history, repaymentActions }: {
+  record: BalanceRecord;
+  onDelete: (target: SettlementDeleteTarget) => void;
+  history?: boolean;
+  repaymentActions?: RepaymentActions;
+}) {
+  const { personName } = record;
+  const { personId, status, remainingPaise } = "share" in record ? record.share : record;
+  const date = formatDateFull(balanceDate(record));
+  const original = "share" in record ? record.share.shareAmountPaise : record.amountPaise;
+  const paid = "share" in record ? record.share.allocatedPaise : record.repaidPaise;
+  const obligationId = "share" in record ? record.share.shareId : record.id;
+  const repayments = repaymentsFor(record);
+  const repaymentAccounts = history ? [...new Set(repayments.map(repaymentAccount))] : [];
+
+  return (
+    <div className={`flex flex-wrap items-center justify-between gap-sm ${history
+      ? "p-md md:px-xl"
+      : "bg-surface-raised border border-border rounded p-md"}`}>
+      <div className="flex min-w-0 flex-col gap-xs">
+        {history ? (
+          <div className="flex flex-wrap items-center gap-sm">
+            <Link
+              href={`/settlements/${personId}`}
+              prefetch={false}
+              className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent"
+            >
+              {personName}
+            </Link>
+            {"share" in record ? (
+              <Badge variant="neutral">
+                {record.share.direction === "RECEIVED" ? "Shared expense · Owed to you" : "Shared expense · You owed"}
+              </Badge>
+            ) : <Badge variant="info">Advance</Badge>}
+          </div>
+        ) : null}
+        {"share" in record ? (
+          <Link
+            href={`/transactions/${record.share.transactionId}`}
+            prefetch={false}
+            className="inline-flex items-center min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent break-words"
+          >
+            {shareDescription(record.share)}
+          </Link>
+        ) : (
+          <span className="font-body text-body-md font-medium text-on-surface break-words">
+            {record.note?.trim() || "Advance given"}
+          </span>
+        )}
+        <span className="font-body text-body-sm text-text-secondary">
+          {history
+            ? (repayments.length > 0 ? `Completed ${formatDateFull(completionDate(record))}` : "Completion date unavailable")
+            : <>{date}{"accountName" in record ? ` · Advance paid from ${record.accountName}` : ""}</>}
+        </span>
+        {repaymentAccounts.length > 0 ? (
+          <span className="font-body text-body-sm text-text-secondary">
+            Repayment {repaymentAccounts.length === 1 ? "account" : "accounts"} {repaymentAccounts.join(", ")}
+          </span>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-sm">
+          <StatusBadge status={status} />
+          <span className="font-mono text-mono-sm text-on-surface tabular-nums">
+            Remaining {formatInrFromPaise(remainingPaise)}
+          </span>
+        </div>
+        <span className="font-mono text-mono-xs text-text-secondary tabular-nums">
+          Original {formatInrFromPaise(original)} · {history ? "Total repaid" : "Paid"} {formatInrFromPaise(paid)}
+        </span>
+      </div>
+      <div className="ml-auto">
+        {"share" in record ? (
+          <DeleteShareButton share={record.share} personName={personName} onDelete={onDelete} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => onDelete({ ...record, kind: "ADVANCE", hasRepayments: !record.canUndo })}
+            aria-label={`Delete advance for ${personName}, ${record.note ?? date}, ${formatInrFromPaise(original)}`}
+            className="inline-flex items-center gap-xs justify-center min-w-[44px] min-h-[44px] px-sm rounded font-label text-label-md text-negative hover:bg-negative-tint/40 transition-colors duration-state-change"
+          >
+            <MaterialIcon name="delete" size={16} />
+            <span>Delete</span>
+          </button>
+        )}
+      </div>
+      {!history && repayments.length > 0 ? (
+        <ul aria-label="Repayments" className="basis-full border-t border-border divide-y divide-border">
+          {repayments.map((repayment) => {
+            const action = repaymentActions?.get(repayment.id);
+            const target = action?.obligationId === obligationId ? action.target : undefined;
+            const date = formatDateFull(repayment.occurredAt);
+            const amount = formatInrFromPaise(repayment.allocatedPaise);
+            const type = "paymentMethod" in repayment ? "advance repayment" : "settlement";
+            return (
+              <li key={repayment.id} className="flex flex-wrap items-center justify-between gap-sm py-xs">
+                <span className="font-body text-body-sm text-text-secondary break-words min-w-0">
+                  {amount} allocated · {repaymentAccount(repayment)} · {date}
+                  {repayment.note ? ` · ${repayment.note}` : ""}
+                </span>
+                {target ? (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(target)}
+                    aria-label={`Delete ${type} for ${personName}, ${repayment.note ?? date}, ${formatInrFromPaise(target.amountPaise)}`}
+                    className="ml-auto inline-flex items-center gap-xs justify-center min-w-[44px] min-h-[44px] px-sm rounded font-label text-label-md text-negative hover:bg-negative-tint/40 transition-colors duration-state-change"
+                  >
+                    <MaterialIcon name="delete" size={16} />
+                    <span>Delete</span>
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 

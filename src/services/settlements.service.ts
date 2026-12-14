@@ -1,9 +1,14 @@
-import type { SettlementDirection } from "@prisma/client";
+import type { Prisma, SettlementDirection } from "@prisma/client";
 import type { VaultSettlementStatus } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import { paiseToSafeNumber } from "@/lib/money";
 import type { CreateSettlementInput } from "@/lib/validation/settlements";
 import { ServiceError } from "./errors";
+import {
+  listAdvancesSummary,
+  type AdvanceRecordDTO,
+  type AdvanceRepaymentRecordDTO,
+} from "./advances.service";
 import {
   computeSettlementStatus,
   planFifoSettlementAllocations,
@@ -38,6 +43,7 @@ export interface SettlementRecordDTO {
     shareId: string;
     transactionId: string;
     transactionNote: string | null;
+    transactionCategory?: string | null;
     transactionDate: string;
     amountPaise: number;
   }>;
@@ -50,17 +56,28 @@ export interface SettlementsSummaryDTO {
   pendingCount: number;
   owedToMe: PersonSettlementSummaryDTO[];
   youOwe: PersonSettlementSummaryDTO[];
+  shares: PersonShareItemDTO[];
   recentSettlements: SettlementRecordDTO[];
 }
 
 export interface PersonShareItemDTO {
   shareId: string;
+  personId: string;
   transactionId: string;
   direction: SettlementDirection; // RECEIVED = friend owes me; PAID = I owe friend
   occurredAt: string;
   note: string | null;
   categoryName: string | null;
   subcategoryName: string | null;
+  accountName: string | null;
+  repayments: Array<{
+    id: string;
+    occurredAt: string;
+    amountPaise: number;
+    allocatedPaise: number;
+    accountName: string;
+    note: string | null;
+  }>;
   totalTransactionPaise: number;
   shareAmountPaise: number;
   allocatedPaise: number;
@@ -78,12 +95,17 @@ export interface PersonSettlementDetailDTO {
   owedToMeTotalPaise: number;
   owedToMeSettledPaise: number;
   owedToMeRemainingPaise: number;
+  advancesOwedTotalPaise: number;
+  advancesOwedRepaidPaise: number;
+  advancesOwedRemainingPaise: number;
   youOweTotalPaise: number;
   youOweSettledPaise: number;
   youOweRemainingPaise: number;
   netReceivablePaise: number;
   shares: PersonShareItemDTO[];
   settlements: SettlementRecordDTO[];
+  advances: AdvanceRecordDTO[];
+  advanceRepayments: AdvanceRepaymentRecordDTO[];
 }
 
 export interface OverviewMoneyToCollectDTO {
@@ -188,29 +210,89 @@ function buildPersonAggregates(
   return { owedToMe, youOwe, totalToCollectPaise, totalYouOwePaise };
 }
 
+const shareDetails = {
+  transaction: {
+    select: {
+      id: true,
+      occurredAt: true,
+      note: true,
+      amountPaise: true,
+      paidByPersonId: true,
+      account: { select: { name: true } },
+      category: { select: { name: true } },
+      subcategory: { select: { name: true } },
+    },
+  },
+  allocations: {
+    select: {
+      amountPaise: true,
+      settlement: {
+        select: {
+          id: true,
+          occurredAt: true,
+          amountPaise: true,
+          note: true,
+          account: { select: { name: true } },
+        },
+      },
+    },
+    orderBy: [{ settlement: { occurredAt: "desc" } }, { settlementId: "asc" }],
+  },
+} satisfies Prisma.TransactionShareInclude;
+
+const settlementExpense = {
+  select: {
+    id: true,
+    note: true,
+    occurredAt: true,
+    category: { select: { name: true } },
+    subcategory: { select: { name: true } },
+  },
+} satisfies Prisma.TransactionDefaultArgs;
+
+function toShareItem(
+  share: Prisma.TransactionShareGetPayload<{ include: typeof shareDetails }>
+): PersonShareItemDTO {
+  const { transaction, allocations } = share;
+  const allocated = allocations.reduce((sum, a) => sum + a.amountPaise, 0n);
+  return {
+    shareId: share.id,
+    personId: share.personId,
+    transactionId: transaction.id,
+    direction: transaction.paidByPersonId === null ? "RECEIVED" : "PAID",
+    occurredAt: transaction.occurredAt.toISOString(),
+    note: transaction.note,
+    categoryName: transaction.category?.name ?? null,
+    subcategoryName: transaction.subcategory?.name ?? null,
+    accountName: transaction.account?.name ?? null,
+    totalTransactionPaise: paiseToSafeNumber(transaction.amountPaise),
+    shareAmountPaise: paiseToSafeNumber(share.amountPaise),
+    allocatedPaise: paiseToSafeNumber(allocated),
+    remainingPaise: paiseToSafeNumber(share.amountPaise > allocated ? share.amountPaise - allocated : 0n),
+    status: computeSettlementStatus(share.amountPaise, allocated),
+    repayments: allocations.map(({ settlement, amountPaise }) => ({
+      id: settlement.id,
+      occurredAt: settlement.occurredAt.toISOString(),
+      amountPaise: paiseToSafeNumber(settlement.amountPaise),
+      allocatedPaise: paiseToSafeNumber(amountPaise),
+      accountName: settlement.account.name,
+      note: settlement.note,
+    })),
+  };
+}
+
 export async function listSettlementsSummary(): Promise<SettlementsSummaryDTO> {
   const [rawShares, recentSettlements] = await Promise.all([
     prisma.transactionShare.findMany({
       where: { transaction: { isDeleted: false } },
+      orderBy: [{ transaction: { occurredAt: "desc" } }, { createdAt: "desc" }],
       include: {
         person: { select: { id: true, name: true } },
-        transaction: {
-          select: {
-            id: true,
-            occurredAt: true,
-            createdAt: true,
-            note: true,
-            paidByPersonId: true,
-            category: { select: { name: true } },
-            subcategory: { select: { name: true } },
-          },
-        },
-        allocations: { select: { amountPaise: true } },
+        ...shareDetails,
       },
     }),
     prisma.settlement.findMany({
       orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
-      take: 25,
       include: {
         person: { select: { name: true } },
         account: { select: { name: true } },
@@ -218,7 +300,7 @@ export async function listSettlementsSummary(): Promise<SettlementsSummaryDTO> {
           include: {
             share: {
               include: {
-                transaction: { select: { id: true, note: true, occurredAt: true } },
+                transaction: settlementExpense,
               },
             },
           },
@@ -254,6 +336,7 @@ export async function listSettlementsSummary(): Promise<SettlementsSummaryDTO> {
     pendingCount,
     owedToMe: agg.owedToMe,
     youOwe: agg.youOwe,
+    shares: rawShares.map(toShareItem),
     recentSettlements: recentSettlements.map((s) => ({
       id: s.id,
       personId: s.personId,
@@ -270,6 +353,7 @@ export async function listSettlementsSummary(): Promise<SettlementsSummaryDTO> {
         shareId: a.shareId,
         transactionId: a.share.transaction.id,
         transactionNote: a.share.transaction.note,
+        transactionCategory: a.share.transaction.subcategory?.name ?? a.share.transaction.category?.name ?? null,
         transactionDate: a.share.transaction.occurredAt.toISOString(),
         amountPaise: paiseToSafeNumber(a.amountPaise),
       })),
@@ -326,27 +410,14 @@ export async function getOverviewMoneyToCollect(): Promise<OverviewMoneyToCollec
 export async function getPersonSettlementDetail(
   personId: string
 ): Promise<PersonSettlementDetailDTO> {
-  const [person, rawShares, rawSettlements] = await Promise.all([
+  const [person, rawShares, rawSettlements, advancesSummary] = await Promise.all([
     prisma.person.findUnique({ where: { id: personId } }),
     prisma.transactionShare.findMany({
       where: {
         personId,
         transaction: { isDeleted: false },
       },
-      include: {
-        transaction: {
-          select: {
-            id: true,
-            occurredAt: true,
-            note: true,
-            amountPaise: true,
-            paidByPersonId: true,
-            category: { select: { slug: true, name: true } },
-            subcategory: { select: { slug: true, name: true } },
-          },
-        },
-        allocations: { select: { amountPaise: true } },
-      },
+      include: shareDetails,
       orderBy: [{ transaction: { occurredAt: "asc" } }, { createdAt: "asc" }],
     }),
     prisma.settlement.findMany({
@@ -359,13 +430,14 @@ export async function getPersonSettlementDetail(
           include: {
             share: {
               include: {
-                transaction: { select: { id: true, note: true, occurredAt: true } },
+                transaction: settlementExpense,
               },
             },
           },
         },
       },
     }),
+    listAdvancesSummary({ personId }),
   ]);
 
   if (!person) {
@@ -377,13 +449,10 @@ export async function getPersonSettlementDetail(
   let youOweTotal = 0n;
   let youOweSettled = 0n;
 
-  const shares: PersonShareItemDTO[] = rawShares.map((s) => {
+  for (const s of rawShares) {
     const allocated = s.allocations.reduce((sum, a) => sum + a.amountPaise, 0n);
-    const remaining = s.amountPaise > allocated ? s.amountPaise - allocated : 0n;
-    const direction: SettlementDirection =
-      s.transaction.paidByPersonId === null ? "RECEIVED" : "PAID";
 
-    if (direction === "RECEIVED") {
+    if (s.transaction.paidByPersonId === null) {
       owedToMeTotal += s.amountPaise;
       owedToMeSettled += allocated;
     } else {
@@ -391,24 +460,14 @@ export async function getPersonSettlementDetail(
       youOweSettled += allocated;
     }
 
-    return {
-      shareId: s.id,
-      transactionId: s.transaction.id,
-      direction,
-      occurredAt: s.transaction.occurredAt.toISOString(),
-      note: s.transaction.note,
-      categoryName: s.transaction.category?.name ?? null,
-      subcategoryName: s.transaction.subcategory?.name ?? null,
-      totalTransactionPaise: paiseToSafeNumber(s.transaction.amountPaise),
-      shareAmountPaise: paiseToSafeNumber(s.amountPaise),
-      allocatedPaise: paiseToSafeNumber(allocated),
-      remainingPaise: paiseToSafeNumber(remaining),
-      status: computeSettlementStatus(s.amountPaise, allocated),
-    };
-  });
+  }
 
   const owedToMeRemaining = owedToMeTotal - owedToMeSettled;
   const youOweRemaining = youOweTotal - youOweSettled;
+  const personAdvBucket = advancesSummary.advancesByPerson[0];
+  const advancesOwedTotalPaise = personAdvBucket?.totalGivenPaise ?? 0;
+  const advancesOwedRepaidPaise = personAdvBucket?.totalRepaidPaise ?? 0;
+  const advancesOwedRemainingPaise = advancesSummary.totalAdvancesOwedPaise;
 
   return {
     person: {
@@ -420,11 +479,16 @@ export async function getPersonSettlementDetail(
     owedToMeTotalPaise: paiseToSafeNumber(owedToMeTotal),
     owedToMeSettledPaise: paiseToSafeNumber(owedToMeSettled),
     owedToMeRemainingPaise: paiseToSafeNumber(owedToMeRemaining),
+    advancesOwedTotalPaise,
+    advancesOwedRepaidPaise,
+    advancesOwedRemainingPaise,
     youOweTotalPaise: paiseToSafeNumber(youOweTotal),
     youOweSettledPaise: paiseToSafeNumber(youOweSettled),
     youOweRemainingPaise: paiseToSafeNumber(youOweRemaining),
-    netReceivablePaise: paiseToSafeNumber(owedToMeRemaining - youOweRemaining),
-    shares,
+    netReceivablePaise:
+      paiseToSafeNumber(owedToMeRemaining - youOweRemaining) +
+      advancesOwedRemainingPaise,
+    shares: rawShares.map(toShareItem),
     settlements: rawSettlements.map((s) => ({
       id: s.id,
       personId: s.personId,
@@ -441,10 +505,13 @@ export async function getPersonSettlementDetail(
         shareId: a.shareId,
         transactionId: a.share.transaction.id,
         transactionNote: a.share.transaction.note,
+        transactionCategory: a.share.transaction.subcategory?.name ?? a.share.transaction.category?.name ?? null,
         transactionDate: a.share.transaction.occurredAt.toISOString(),
         amountPaise: paiseToSafeNumber(a.amountPaise),
       })),
     })),
+    advances: advancesSummary.advances,
+    advanceRepayments: advancesSummary.recentRepayments,
   };
 }
 
@@ -529,7 +596,7 @@ export async function createSettlement(
           include: {
             share: {
               include: {
-                transaction: { select: { id: true, note: true, occurredAt: true } },
+                transaction: settlementExpense,
               },
             },
           },
@@ -553,22 +620,81 @@ export async function createSettlement(
         shareId: a.shareId,
         transactionId: a.share.transaction.id,
         transactionNote: a.share.transaction.note,
+        transactionCategory: a.share.transaction.subcategory?.name ?? a.share.transaction.category?.name ?? null,
         transactionDate: a.share.transaction.occurredAt.toISOString(),
         amountPaise: paiseToSafeNumber(a.amountPaise),
       })),
       remainingPendingPaise: paiseToSafeNumber(planned.totalPendingAfterPaise),
     };
-  });
+  }, { isolationLevel: "Serializable" });
 }
 
 export async function deleteSettlement(id: string): Promise<{ deleted: true; id: string }> {
-  const existing = await prisma.settlement.findUnique({
-    where: { id },
-    select: { id: true },
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.settlement.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new ServiceError(404, "SETTLEMENT_NOT_FOUND", "Settlement not found.");
+    }
+    await tx.settlementAllocation.deleteMany({ where: { settlementId: id } });
+    await tx.settlement.delete({ where: { id } });
+    return { deleted: true, id };
   });
-  if (!existing) {
-    throw new ServiceError(404, "SETTLEMENT_NOT_FOUND", "Settlement not found.");
-  }
-  await prisma.settlement.delete({ where: { id } });
-  return { deleted: true, id };
+}
+
+/**
+ * Deletes an individual TransactionShare (a person's obligation on a shared expense).
+ * - Blocks deletion if the share has any SettlementAllocation records (settlement
+ *   repayments must be deleted first).
+ * - Hard-deletes an unallocated share atomically.
+ * - Does NOT touch the parent Transaction or other shares on the same transaction.
+ */
+export async function deleteTransactionShare(
+  id: string
+): Promise<{ deleted: true; id: string }> {
+  return prisma.$transaction(async (tx) => {
+    // Prevent a concurrent repayment from adding an allocation before the cascade delete.
+    await tx.$queryRaw`SELECT id FROM "TransactionShare" WHERE id = ${id} FOR UPDATE`;
+    const existing = await tx.transactionShare.findUnique({
+      where: { id },
+      include: {
+        allocations: { select: { id: true, amountPaise: true } },
+        transaction: { select: { id: true, isDeleted: true } },
+      },
+    });
+
+    if (!existing) {
+      throw new ServiceError(
+        404,
+        "SHARE_NOT_FOUND",
+        "Shared expense obligation not found."
+      );
+    }
+
+    if (existing.transaction.isDeleted) {
+      throw new ServiceError(
+        409,
+        "TRANSACTION_DELETED",
+        "The parent transaction has been deleted."
+      );
+    }
+
+    if (existing.allocations.length > 0) {
+      const totalAllocated = existing.allocations.reduce(
+        (sum, a) => sum + a.amountPaise,
+        0n
+      );
+      throw new ServiceError(
+        409,
+        "SHARE_HAS_ALLOCATIONS",
+        `This obligation has ${existing.allocations.length} settlement repayment(s) totalling ${paiseToSafeNumber(totalAllocated)} paise allocated to it. Delete those repayment records first.`
+      );
+    }
+
+    await tx.transactionShare.delete({ where: { id } });
+
+    return { deleted: true, id };
+  });
 }

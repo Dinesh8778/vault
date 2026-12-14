@@ -39,6 +39,14 @@ export interface AdvanceRecordDTO {
   note: string | null;
   canUndo: boolean;
   createdAt: string;
+  repayments: Array<{
+    id: string;
+    occurredAt: string;
+    allocatedPaise: number;
+    accountName: string;
+    paymentMethod: AdvancePaymentMethod;
+    note: string | null;
+  }>;
 }
 
 export interface AdvanceRepaymentRecordDTO {
@@ -72,24 +80,38 @@ export interface AdvancesSummaryDTO {
   recentRepayments: AdvanceRepaymentRecordDTO[];
 }
 
-export async function listAdvancesSummary(): Promise<AdvancesSummaryDTO> {
+export async function listAdvancesSummary(options?: {
+  personId?: string;
+}): Promise<AdvancesSummaryDTO> {
+  const personFilter = options?.personId ? { personId: options.personId } : {};
   const [rawAdvances, rawRepayments] = await Promise.all([
     prisma.advance.findMany({
-      where: { isDeleted: false },
+      where: { isDeleted: false, ...personFilter },
       orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
       include: {
         person: { select: { id: true, name: true } },
         account: { select: { id: true, name: true } },
         allocations: {
           where: { repayment: { isDeleted: false } },
-          select: { amountPaise: true },
+          select: {
+            amountPaise: true,
+            repayment: {
+              select: {
+                id: true,
+                occurredAt: true,
+                paymentMethod: true,
+                note: true,
+                account: { select: { name: true } },
+              },
+            },
+          },
+          orderBy: [{ repayment: { occurredAt: "desc" } }, { repaymentId: "asc" }],
         },
       },
     }),
     prisma.advanceRepayment.findMany({
-      where: { isDeleted: false },
+      where: { isDeleted: false, ...personFilter },
       orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
-      take: 30,
       include: {
         person: { select: { id: true, name: true } },
         account: { select: { id: true, name: true } },
@@ -133,8 +155,16 @@ export async function listAdvancesSummary(): Promise<AdvancesSummaryDTO> {
       status,
       occurredAt: adv.occurredAt.toISOString(),
       note: adv.note,
-      canUndo: repaid === 0n,
+      canUndo: adv.allocations.length === 0,
       createdAt: adv.createdAt.toISOString(),
+      repayments: adv.allocations.map(({ amountPaise, repayment }) => ({
+        id: repayment.id,
+        occurredAt: repayment.occurredAt.toISOString(),
+        allocatedPaise: paiseToSafeNumber(amountPaise),
+        accountName: repayment.account.name,
+        paymentMethod: repayment.paymentMethod,
+        note: repayment.note,
+      })),
     });
 
     const existing = byPerson.get(adv.personId);
@@ -300,6 +330,7 @@ export async function createAdvance(
       note: created.note,
       canUndo: true,
       createdAt: created.createdAt.toISOString(),
+      repayments: [],
     };
   });
 }
@@ -462,44 +493,46 @@ export async function createAdvanceRepayment(
       })),
       remainingPendingPaise: paiseToSafeNumber(fifoPlan.totalPendingAfterPaise),
     };
-  });
+  }, { isolationLevel: "Serializable" });
 }
 
 export async function deleteAdvance(
   id: string
 ): Promise<{ deleted: true; id: string }> {
-  const existing = await prisma.advance.findUnique({
-    where: { id },
-    include: {
-      allocations: {
-        where: { repayment: { isDeleted: false } },
-        select: { amountPaise: true },
+  // Repayment creation also uses Serializable so its allocation check and this deletion cannot both win.
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.advance.findUnique({
+      where: { id },
+      include: {
+        allocations: {
+          where: { repayment: { isDeleted: false } },
+          select: { amountPaise: true },
+        },
       },
-    },
-  });
+    });
 
-  if (!existing || existing.isDeleted) {
-    throw new ServiceError(404, "ADVANCE_NOT_FOUND", "Advance record not found.");
-  }
+    if (!existing || existing.isDeleted) {
+      throw new ServiceError(404, "ADVANCE_NOT_FOUND", "Advance record not found.");
+    }
 
-  const repaidSum = existing.allocations.reduce((s, a) => s + a.amountPaise, 0n);
-  if (repaidSum > 0n) {
-    throw new ServiceError(
-      409,
-      "ADVANCE_HAS_REPAYMENTS",
-      "This advance already has repayments recorded. Undo the repayment first."
-    );
-  }
+    if (existing.allocations.length > 0) {
+      throw new ServiceError(
+        409,
+        "ADVANCE_HAS_REPAYMENTS",
+        "This advance has active repayments. Delete its advance repayments first."
+      );
+    }
 
-  await prisma.advance.update({
-    where: { id },
-    data: {
-      isDeleted: true,
-      deletedAt: new Date(),
-    },
-  });
+    await tx.advance.update({
+      where: { id },
+      data: {
+        isDeleted: true,
+        deletedAt: new Date(),
+      },
+    });
 
-  return { deleted: true, id };
+    return { deleted: true, id };
+  }, { isolationLevel: "Serializable" });
 }
 
 export async function deleteAdvanceRepayment(

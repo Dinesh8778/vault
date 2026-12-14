@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { createPersonSchema } from "@/lib/validation/people";
 import { ServiceError } from "@/services/errors";
 import { createPerson, listPeople } from "@/services/people.service";
-import { createSettlement } from "@/services/settlements.service";
+import { createSettlement, listSettlementsSummary } from "@/services/settlements.service";
 import {
   filterEligibleSettlementPeople,
   type PersonPendingBalance,
@@ -20,6 +20,46 @@ interface MockPerson {
   createdAt: Date;
   updatedAt: Date;
 }
+
+it("includes individual incoming and outgoing shares in the settlement summary", async () => {
+  const occurredAt = new Date("2026-12-10T12:00:00.000Z");
+  const person = { id: "jp", name: "JP" };
+  const raw = {
+    person,
+    personId: person.id,
+    amountPaise: 2500n,
+    transaction: {
+      id: "bill-one",
+      amountPaise: 2500n,
+      occurredAt,
+      paidByPersonId: null,
+      note: "Lunch",
+      account: null,
+      category: null,
+      subcategory: null,
+    },
+    allocations: [],
+  };
+  vi.spyOn(prisma.transactionShare, "findMany").mockResolvedValue([
+    { ...raw, id: "incoming" },
+    {
+      ...raw,
+      id: "outgoing",
+      transaction: { ...raw.transaction, id: "bill-two", paidByPersonId: person.id, note: "Bus" },
+      allocations: [{
+        amountPaise: 2500n,
+        settlement: { id: "repayment", occurredAt, amountPaise: 2500n, note: null, account: { name: "Cash" } },
+      }],
+    },
+  ] as never);
+  vi.spyOn(prisma.settlement, "findMany").mockResolvedValue([]);
+
+  const summary = await listSettlementsSummary();
+  expect(summary.shares).toMatchObject([
+    { shareId: "incoming", direction: "RECEIVED", remainingPaise: 2500 },
+    { shareId: "outgoing", direction: "PAID", remainingPaise: 0, status: "SETTLED", note: "Bus" },
+  ]);
+});
 
 async function makeAuthToken(): Promise<{ token: string; restore: () => void }> {
   const prevSecret = process.env.VAULT_SESSION_SECRET;

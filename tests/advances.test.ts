@@ -433,22 +433,36 @@ describe("Lending / Advances Tracking Inside Settlements", () => {
 
   it("13 & 14. supports undoing an advance and undoing a repayment safely", async () => {
     // 13a. Advance with active repayments cannot be undone (409)
-    vi.spyOn(prisma.advance, "findUnique").mockResolvedValueOnce({
-      id: "adv-1",
-      isDeleted: false,
-      allocations: [{ amountPaise: 10000n }],
-    } as never);
-    await expect(deleteAdvance("adv-1")).rejects.toThrow(/Undo the repayment first/i);
+    vi.spyOn(prisma, "$transaction").mockImplementationOnce((async (
+      cb: (tx: unknown) => Promise<unknown>
+    ) =>
+      cb({
+        advance: {
+          findUnique: async () => ({
+            id: "adv-1",
+            isDeleted: false,
+            allocations: [{ amountPaise: 10000n }],
+          }),
+          update: vi.fn(),
+        },
+      })) as never);
+    await expect(deleteAdvance("adv-1")).rejects.toThrow(/Delete its advance repayments first/i);
 
     // 13b. Advance with zero repayments soft-deletes cleanly
-    vi.spyOn(prisma.advance, "findUnique").mockResolvedValueOnce({
-      id: "adv-1",
-      isDeleted: false,
-      allocations: [],
-    } as never);
-    const softDelAdvSpy = vi
-      .spyOn(prisma.advance, "update")
-      .mockResolvedValueOnce({ id: "adv-1", isDeleted: true } as never);
+    const softDelAdvSpy = vi.fn(async () => ({ id: "adv-1", isDeleted: true }));
+    vi.spyOn(prisma, "$transaction").mockImplementationOnce((async (
+      cb: (tx: unknown) => Promise<unknown>
+    ) =>
+      cb({
+        advance: {
+          findUnique: async () => ({
+            id: "adv-1",
+            isDeleted: false,
+            allocations: [],
+          }),
+          update: softDelAdvSpy,
+        },
+      })) as never);
     const undoneAdv = await deleteAdvance("adv-1");
     expect(undoneAdv.deleted).toBe(true);
     expect(softDelAdvSpy).toHaveBeenCalledTimes(1);

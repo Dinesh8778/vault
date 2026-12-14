@@ -1,4 +1,4 @@
-import fs from "node:fs";
+import { makeFinanceWorkbooks } from "./helpers/synthetic-workbooks";
 import { describe, expect, it } from "vitest";
 import { openingBalanceConfigSchema } from "@/lib/validation/import";
 import {
@@ -15,7 +15,6 @@ import {
   createPgLiteImportGateway,
 } from "./helpers/pglite-import-gateway";
 
-const REAL_WORKBOOK_PATH = "C:\\Users\\user\\Downloads\\Money Manager_11-12-26.xlsx";
 
 describe("Phase 2 Money Manager import, normalization, idempotency, and reconciliation", () => {
   it("normalizes account, category, and subcategory names cleanly", () => {
@@ -138,10 +137,10 @@ describe("Phase 2 Money Manager import, normalization, idempotency, and reconcil
           id: "sbi",
           name: "SBI",
           slug: "sbi",
-          openingBalancePaise: 100000n, // ₹1,000.00
+          openingBalancePaise: 100000n,
           openingBalanceDate: new Date("2026-01-01T00:00:00Z"),
           openingBalanceSet: true,
-          realBalancePaise: 96000n, // ₹960.00
+          realBalancePaise: 96000n,
           realBalanceUpdatedAt: new Date("2026-06-01T00:00:00Z"),
           requiresReconciliation: true,
         },
@@ -150,7 +149,7 @@ describe("Phase 2 Money Manager import, normalization, idempotency, and reconcil
         {
           id: "tx-1",
           type: "EXPENSE",
-          amountPaise: 5000n, // -₹50.00 => calculated ₹950.00
+          amountPaise: 5000n,
           accountId: "sbi",
           toAccountId: null,
           occurredAt: new Date("2026-02-01T00:00:00Z"),
@@ -169,9 +168,10 @@ describe("Phase 2 Money Manager import, normalization, idempotency, and reconcil
     const db = await createIsolatedPgLiteDatabase();
     const gateway = createPgLiteImportGateway(db);
 
-    if (fs.existsSync(REAL_WORKBOOK_PATH)) {
-      const parsed = await parseMoneyManagerWorkbook(REAL_WORKBOOK_PATH);
-      expect(parsed.totalDataRows).toBe(242);
+    const files = await makeFinanceWorkbooks();
+    try {
+      const parsed = await parseMoneyManagerWorkbook(files.moneyManager);
+      expect(parsed.totalDataRows).toBe(8);
 
       // Run 1: Initial import without inventing opening balances
       const firstRun = await runMoneyManagerImport({
@@ -180,14 +180,14 @@ describe("Phase 2 Money Manager import, normalization, idempotency, and reconcil
         cutoffDate: "2026-01-01",
       });
 
-      expect(firstRun.importedCount).toBe(241);
-      expect(firstRun.reviewCount).toBe(1); // Row 4: Modified Bal. (₹8.67)
+      expect(firstRun.importedCount).toBe(7);
+      expect(firstRun.reviewCount).toBe(1);
       expect(firstRun.skippedCount).toBe(0);
       expect(firstRun.errorCount).toBe(0);
       expect(firstRun.totals).toEqual({
-        expensePaise: 1816085, // ₹18,160.85 (192 valid expenses; excludes ₹8.67 Modified Bal. in review)
-        incomePaise: 435850, // ₹4,358.50 (33 income rows)
-        transferPaise: 537320, // ₹5,373.20 (16 transfers)
+        expensePaise: 98600,
+        incomePaise: 100050,
+        transferPaise: 10000,
       });
       expect(firstRun.reconciliation.accountsRequiringReconciliation).toBe(4);
 
@@ -201,10 +201,10 @@ describe("Phase 2 Money Manager import, normalization, idempotency, and reconcil
         `SELECT "sourceFile", "sourceSheet", "sourceRow", "extra"
          FROM "Transaction" WHERE "sourceRow" = 3`
       );
-      expect(sampleRow.rows[0].sourceFile).toBe("Money Manager_11-12-26.xlsx");
+      expect(sampleRow.rows[0].sourceFile).toBe("synthetic-ledger.xlsx");
       expect(sampleRow.rows[0].sourceSheet).toBe("Money Manager");
       expect(sampleRow.rows[0].extra.originalCategory).toBe("🍜 Food");
-      expect(sampleRow.rows[0].extra.originalDescription).toBe("Jothi");
+      expect(sampleRow.rows[0].extra.originalDescription).toBe("Example counterparty");
 
       // Run 2: Re-running import must NOT duplicate transactions or review items
       const secondRun = await runMoneyManagerImport({
@@ -215,13 +215,13 @@ describe("Phase 2 Money Manager import, normalization, idempotency, and reconcil
 
       expect(secondRun.importedCount).toBe(0);
       expect(secondRun.reviewCount).toBe(0);
-      expect(secondRun.skippedCount).toBe(242); // 241 transactions + 1 review item
+      expect(secondRun.skippedCount).toBe(8);
       expect(secondRun.duplicateReviewSkippedCount).toBe(1);
 
       const txCountRes = await db.query<{ count: string }>(
         `SELECT COUNT(*)::text AS count FROM "Transaction"`
       );
-      expect(Number(txCountRes.rows[0].count)).toBe(241);
+      expect(Number(txCountRes.rows[0].count)).toBe(7);
 
       const reviewCountRes = await db.query<{ count: string }>(
         `SELECT COUNT(*)::text AS count FROM "ImportReviewItem"`
@@ -232,7 +232,7 @@ describe("Phase 2 Money Manager import, normalization, idempotency, and reconcil
       const config = openingBalanceConfigSchema.parse({
         cutoffDate: "2026-01-01",
         accounts: {
-          SBI: { openingBalanceRupees: "10000.00", realBalanceRupees: "2325.40" },
+          SBI: { openingBalanceRupees: "10000.00", realBalanceRupees: "10020.50" },
         },
       });
       await gateway.applyOpeningBalances(config);
@@ -244,16 +244,16 @@ describe("Phase 2 Money Manager import, normalization, idempotency, and reconcil
       });
 
       const sbi = recon.accounts.find((a) => a.name === "SBI")!;
-      // SBI: 1000000 + 134500 - 572960 + 10000 - 339000 = 232540 paise (₹2,325.40)
-      expect(sbi.calculatedBalancePaise).toBe(232540);
+      expect(sbi.calculatedBalancePaise).toBe(1002050);
       expect(sbi.status).toBe("RECONCILED");
       expect(sbi.requiresReconciliation).toBe(false);
 
       const cash = recon.accounts.find((a) => a.name === "Cash")!;
       expect(cash.status).toBe("MISSING_OPENING_BALANCE");
       expect(cash.requiresReconciliation).toBe(true);
+    } finally {
+      await files.cleanup();
+      await db.close();
     }
-
-    await db.close();
   });
 });

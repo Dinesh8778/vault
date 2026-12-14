@@ -12,6 +12,13 @@ import type { AccountOptionDTO } from "@/services/accounts.service";
 import type { PersonDTO } from "@/services/people.service";
 import type { PersonSettlementDetailDTO } from "@/services/settlements.service";
 import {
+  DeleteShareButton,
+  SettlementDeleteModal,
+  shareDescription,
+  sharedRepaymentTarget,
+  useSettlementDeletion,
+} from "./SettlementDeleteModal";
+import {
   SettlementFormSheet,
   type SettlementSavedResult,
 } from "./SettlementFormSheet";
@@ -43,12 +50,14 @@ export function SettlementPersonDetailClient({
       : undefined
   );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const { requestDeleteRecord, modalProps } = useSettlementDeletion(refreshDetail, setStatusMessage);
 
   async function refreshDetail() {
     const res = await fetch(`/api/settlements/people/${detail.person.id}`);
     if (res.ok) {
       setDetail((await res.json()) as PersonSettlementDetailDTO);
     }
+    return res.ok;
   }
 
   function openSettle(dir: "RECEIVED" | "PAID", amt?: number) {
@@ -60,6 +69,22 @@ export function SettlementPersonDetailClient({
   function handleSaved(result?: SettlementSavedResult) {
     void refreshDetail();
     if (!result) return;
+    if (result.kind === "ADVANCE_GIVEN") {
+      setStatusMessage(
+        `Advance given: ${formatInrFromPaise(result.amountPaise)} paid from ${
+          result.accountName
+        }.`
+      );
+      return;
+    }
+    if (result.kind === "ADVANCE_REPAYMENT") {
+      setStatusMessage(
+        `Advance repayment: ${formatInrFromPaise(
+          result.amountPaise
+        )} received into ${result.accountName}.`
+      );
+      return;
+    }
     const remainingLabel =
       result.remainingPendingPaise > 0
         ? `Remaining balance: ${formatInrFromPaise(result.remainingPendingPaise)}.`
@@ -69,14 +94,6 @@ export function SettlementPersonDetailClient({
         result.direction === "RECEIVED" ? "received into" : "paid from"
       } ${result.accountName}. ${remainingLabel}`
     );
-  }
-
-  async function handleUndoSettlement(id: string) {
-    const res = await fetch(`/api/settlements/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      setStatusMessage("Settlement undone and pending shares restored.");
-      await refreshDetail();
-    }
   }
 
   return (
@@ -154,11 +171,13 @@ export function SettlementPersonDetailClient({
             OWED TO YOU (REMAINING)
           </span>
           <span className="font-mono text-mono-xl text-strong-accent tabular-nums">
-            {formatInrFromPaise(detail.owedToMeRemainingPaise)}
+            {formatInrFromPaise(
+              detail.owedToMeRemainingPaise + detail.advancesOwedRemainingPaise
+            )}
           </span>
           <span className="font-body text-body-sm text-text-secondary">
-            Received {formatInrFromPaise(detail.owedToMeSettledPaise)} of{" "}
-            {formatInrFromPaise(detail.owedToMeTotalPaise)}
+            Shared {formatInrFromPaise(detail.owedToMeRemainingPaise)} · Advances{" "}
+            {formatInrFromPaise(detail.advancesOwedRemainingPaise)}
           </span>
         </div>
 
@@ -221,10 +240,7 @@ export function SettlementPersonDetailClient({
                       prefetch={false}
                       className="inline-flex items-center min-w-[44px] min-h-[44px] font-body text-body-md font-medium text-on-surface hover:text-strong-accent"
                     >
-                      {share.note ??
-                        share.subcategoryName ??
-                        share.categoryName ??
-                        "Shared expense"}
+                      {shareDescription(share)}
                     </Link>
                     <Badge
                       variant={
@@ -251,7 +267,7 @@ export function SettlementPersonDetailClient({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-xl font-mono text-mono-sm tabular-nums ml-auto">
+                <div className="flex flex-wrap items-center gap-xl font-mono text-mono-sm tabular-nums ml-auto">
                   <div className="flex flex-col text-right">
                     <span className="font-label text-label-xs uppercase text-text-secondary">
                       Share
@@ -282,6 +298,7 @@ export function SettlementPersonDetailClient({
                       {formatInrFromPaise(share.remainingPaise)}
                     </span>
                   </div>
+                  <DeleteShareButton share={share} personName={detail.person.name} onDelete={requestDeleteRecord} />
                 </div>
               </div>
             ))}
@@ -321,7 +338,7 @@ export function SettlementPersonDetailClient({
                       </span>
                     ) : null}
                   </div>
-                  <div className="flex items-center gap-md">
+                  <div className="flex items-center gap-sm">
                     <span
                       className={`font-mono text-mono-md tabular-nums ${
                         s.direction === "RECEIVED" ? "text-strong-accent" : "text-negative"
@@ -332,10 +349,12 @@ export function SettlementPersonDetailClient({
                     </span>
                     <button
                       type="button"
-                      onClick={() => void handleUndoSettlement(s.id)}
-                      className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-xs font-label text-label-md text-text-secondary hover:text-negative"
+                      onClick={() => requestDeleteRecord(sharedRepaymentTarget(s))}
+                      aria-label={`Delete settlement for ${s.personName}, ${s.note ?? formatDateFull(s.occurredAt)}, ${formatInrFromPaise(s.amountPaise)}`}
+                      className="inline-flex items-center gap-xs justify-center min-w-[44px] min-h-[44px] px-sm rounded font-label text-label-md text-negative hover:bg-negative-tint/40 transition-colors duration-state-change"
                     >
-                      Undo
+                      <MaterialIcon name="delete" size={16} />
+                      <span>Delete</span>
                     </button>
                   </div>
                 </div>
@@ -352,7 +371,7 @@ export function SettlementPersonDetailClient({
                           prefetch={false}
                           className="inline-flex items-center min-w-[44px] min-h-[44px] hover:text-strong-accent"
                         >
-                          Allocated to {a.transactionNote ?? "Shared expense"} (
+                          Allocated to {a.transactionNote?.trim() || a.transactionCategory || "Shared expense"} (
                           {formatDateFull(a.transactionDate)})
                         </Link>
                         <span className="font-mono text-mono-sm text-on-surface tabular-nums">
@@ -362,6 +381,167 @@ export function SettlementPersonDetailClient({
                     ))}
                   </div>
                 ) : null}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Advances / Money Given */}
+      <section className="bg-surface border border-border rounded-lg overflow-hidden">
+        <div className="px-xl py-lg border-b border-border flex items-center justify-between">
+          <span className="font-label text-label-xs uppercase text-text-secondary">
+            MONEY GIVEN / ADVANCES ({detail.advances.length})
+          </span>
+        </div>
+
+        {detail.advances.length === 0 ? (
+          <div className="p-xl">
+            <p className="font-body text-body-sm text-text-secondary">
+              No advances recorded for {detail.person.name} yet.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {detail.advances.map((adv) => (
+              <div
+                key={adv.id}
+                className="p-xl flex flex-wrap items-center justify-between gap-md"
+              >
+                <div className="flex flex-col gap-xs min-w-0">
+                  <div className="flex flex-wrap items-center gap-sm">
+                    <Badge variant="info">ADVANCE</Badge>
+                    <Badge
+                      variant={
+                        adv.status === "SETTLED"
+                          ? "success"
+                          : adv.status === "PARTIALLY_SETTLED"
+                          ? "info"
+                          : "warning"
+                      }
+                    >
+                      {adv.status === "SETTLED"
+                        ? "Settled"
+                        : adv.status === "PARTIALLY_SETTLED"
+                        ? "Partial"
+                        : "Pending"}
+                    </Badge>
+                    <span className="font-body text-body-md text-on-surface">
+                      {formatDateFull(adv.occurredAt)} · Paid from {adv.accountName}
+                    </span>
+                    {adv.note ? (
+                      <span className="font-body text-body-sm text-text-secondary">
+                        · {adv.note}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="font-mono text-mono-xs text-text-secondary tabular-nums">
+                    Original: {formatInrFromPaise(adv.amountPaise)} · Repaid:{" "}
+                    {formatInrFromPaise(adv.repaidPaise)} · Remaining:{" "}
+                    {formatInrFromPaise(adv.remainingPaise)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-sm ml-auto">
+                  <span className="font-mono text-mono-md text-on-surface tabular-nums">
+                    {formatInrFromPaise(adv.amountPaise)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      requestDeleteRecord({
+                        kind: "ADVANCE",
+                        id: adv.id,
+                        personName: adv.personName,
+                        amountPaise: adv.amountPaise,
+                        repaidPaise: adv.repaidPaise,
+                        hasRepayments: !adv.canUndo,
+                        remainingPaise: adv.remainingPaise,
+                        accountName: adv.accountName,
+                        occurredAt: adv.occurredAt,
+                        note: adv.note,
+                      })
+                    }
+                    aria-label={`Delete advance for ${adv.personName}, ${adv.note ?? formatDateFull(adv.occurredAt)}, ${formatInrFromPaise(adv.amountPaise)}`}
+                    className="inline-flex items-center gap-xs justify-center min-w-[44px] min-h-[44px] px-sm rounded font-label text-label-md text-negative hover:bg-negative-tint/40 transition-colors duration-state-change"
+                  >
+                    <MaterialIcon name="delete" size={16} />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Advance Repayments */}
+      <section className="bg-surface border border-border rounded-lg overflow-hidden">
+        <div className="px-xl py-lg border-b border-border flex items-center justify-between">
+          <span className="font-label text-label-xs uppercase text-text-secondary">
+            ADVANCE REPAYMENTS ({detail.advanceRepayments.length})
+          </span>
+        </div>
+
+        {detail.advanceRepayments.length === 0 ? (
+          <div className="p-xl">
+            <p className="font-body text-body-sm text-text-secondary">
+              No advance repayments recorded for {detail.person.name} yet.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {detail.advanceRepayments.map((rep) => (
+              <div
+                key={rep.id}
+                className="p-xl flex flex-wrap items-center justify-between gap-md"
+              >
+                <div className="flex flex-col gap-xs min-w-0">
+                  <div className="flex flex-wrap items-center gap-sm">
+                    <Badge variant={rep.status === "SETTLED" ? "success" : "info"}>
+                      {rep.status === "SETTLED" ? "Settled" : "Partial"}
+                    </Badge>
+                    <Badge variant="neutral">
+                      {rep.paymentMethod === "CASH" ? "Cash" : "UPI"}
+                    </Badge>
+                    <span className="font-body text-body-md text-on-surface">
+                      {formatDateFull(rep.occurredAt)} · Received into{" "}
+                      {rep.accountName}
+                    </span>
+                    {rep.note ? (
+                      <span className="font-body text-body-sm text-text-secondary">
+                        · {rep.note}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-sm ml-auto">
+                  <span className="font-mono text-mono-md text-strong-accent tabular-nums">
+                    +{formatInrFromPaise(rep.amountPaise)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      requestDeleteRecord({
+                        kind: "ADVANCE_REPAYMENT",
+                        id: rep.id,
+                        personName: rep.personName,
+                        paymentMethod: rep.paymentMethod,
+                        amountPaise: rep.amountPaise,
+                        allocatedPaise: rep.allocatedPaise,
+                        accountName: rep.accountName,
+                        occurredAt: rep.occurredAt,
+                        note: rep.note,
+                      })
+                    }
+                    aria-label={`Delete advance repayment for ${rep.personName}, ${rep.note ?? formatDateFull(rep.occurredAt)}, ${formatInrFromPaise(rep.amountPaise)}`}
+                    className="inline-flex items-center gap-xs justify-center min-w-[44px] min-h-[44px] px-sm rounded font-label text-label-md text-negative hover:bg-negative-tint/40 transition-colors duration-state-change"
+                  >
+                    <MaterialIcon name="delete" size={16} />
+                    <span>Delete</span>
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -380,11 +560,16 @@ export function SettlementPersonDetailClient({
             paidPaise: detail.youOweRemainingPaise,
           },
         }}
+        advancePendingByPerson={{
+          [detail.person.id]: detail.advancesOwedRemainingPaise,
+        }}
         defaultPersonId={detail.person.id}
         defaultDirection={direction}
         defaultAmountPaise={amountPaise}
         onSaved={handleSaved}
       />
+
+      <SettlementDeleteModal {...modalProps} />
     </VaultPage>
   );
 }

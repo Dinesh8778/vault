@@ -44,10 +44,12 @@ yarn-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 .neon
+.vscode/
 
 # Private local files and generated exports
 /backups/
-/reports/
+/reports/*
+!/reports/*.md
 /verification/
 /data/
 /exports/

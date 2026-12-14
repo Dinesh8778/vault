@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MaterialIcon } from "./MaterialIcon";
 
@@ -47,6 +47,8 @@ export function ResponsiveOverlay({
 }: ResponsiveOverlayProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const overlayId = useId();
+  // Keep the dialog's focus lifecycle tied to open/close while using the latest callback.
+  const closeFromListener = useEffectEvent(() => onClose());
   const isMounted = useSyncExternalStore(
     EMPTY_SUBSCRIBE,
     () => true,
@@ -64,7 +66,7 @@ export function ResponsiveOverlay({
     function handleOtherOverlayOpened(event: Event) {
       const otherId = (event as CustomEvent<{ id?: string }>).detail?.id;
       if (otherId && otherId !== overlayId) {
-        onClose();
+        closeFromListener();
       }
     }
 
@@ -72,7 +74,7 @@ export function ResponsiveOverlay({
     return () => {
       window.removeEventListener(OVERLAY_OPENED_EVENT, handleOtherOverlayOpened);
     };
-  }, [open, overlayId, onClose]);
+  }, [open, overlayId]);
 
   // Lock background scroll while overlay is open
   useEffect(() => {
@@ -122,7 +124,7 @@ export function ResponsiveOverlay({
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        onClose();
+        closeFromListener();
         return;
       }
 
@@ -160,7 +162,7 @@ export function ResponsiveOverlay({
         previouslyFocused.focus();
       }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || !isMounted) return null;
 

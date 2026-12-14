@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { verifyBackup } from "./verify-backup";
 import { formatTransactionsCsv } from "../src/services/export.service";
-import type { TransactionDTO } from "../src/services/transactions.service";
+import { computeSettlementStatus } from "../src/services/shared";
 
 function loadEnvFile(filePath: string) {
   if (!fs.existsSync(filePath)) return;
@@ -94,52 +94,40 @@ async function main() {
     const tripMap = new Map(trips.map((t) => [t.id, t.name]));
     const personMap = new Map(people.map((p) => [p.id, p.name]));
 
-    const exportDtos: TransactionDTO[] = transactions
-      .filter((t) => !t.isDeleted)
-      .map((t) => ({
-        id: t.id,
-        type: t.type,
+    const allocatedByShare = new Map<string, bigint>();
+    for (const allocation of allocations) {
+      allocatedByShare.set(allocation.shareId, (allocatedByShare.get(allocation.shareId) ?? 0n) + allocation.amountPaise);
+    }
+    const sharesByTransaction = new Map<string, typeof shares>();
+    for (const share of shares) {
+      const group = sharesByTransaction.get(share.transactionId);
+      if (group) group.push(share);
+      else sharesByTransaction.set(share.transactionId, [share]);
+    }
+
+    const exportDtos = transactions.filter((t) => !t.isDeleted).map((t) => {
+      const group = sharesByTransaction.get(t.id) ?? [];
+      const owed = group.reduce((sum, share) => sum + share.amountPaise, 0n);
+      const paid = group.reduce((sum, share) => sum + (allocatedByShare.get(share.id) ?? 0n), 0n);
+      return {
         occurredAt: t.occurredAt.toISOString(),
-        accountId: t.accountId,
+        type: t.type,
+        amountPaise: t.amountPaise,
         accountName: t.accountId ? accountMap.get(t.accountId) ?? null : null,
-        toAccountId: t.toAccountId,
         toAccountName: t.toAccountId ? accountMap.get(t.toAccountId) ?? null : null,
-        amountPaise: Number(t.amountPaise),
-        mySharePaise: t.mySharePaise !== null ? Number(t.mySharePaise) : null,
-        othersSharePaise: 0,
-        isShared: t.isShared,
-        settlementStatus: null,
-        settledTotalPaise: 0,
-        remainingTotalPaise: 0,
-        shares: shares
-          .filter((s) => s.transactionId === t.id)
-          .map((s) => ({
-            id: s.id,
-            personId: s.personId,
-            personName: personMap.get(s.personId) ?? "Unknown",
-            amountPaise: Number(s.amountPaise),
-            settledPaise: 0,
-            remainingPaise: Number(s.amountPaise),
-            status: "PENDING" as const,
-          })),
-        categoryId: t.categoryId,
         categoryName: t.categoryId ? catMap.get(t.categoryId) ?? null : null,
-        subcategoryId: t.subcategoryId,
         subcategoryName: t.subcategoryId ? catMap.get(t.subcategoryId) ?? null : null,
         note: t.note,
         place: t.place,
         fromPlace: t.fromPlace,
         toPlace: t.toPlace,
-        tripId: t.tripId,
         tripName: t.tripId ? tripMap.get(t.tripId) ?? null : null,
-        paidByPersonId: t.paidByPersonId,
-        paidByPersonName: t.paidByPersonId
-          ? personMap.get(t.paidByPersonId) ?? null
-          : null,
-        extra: null,
-        createdAt: t.createdAt.toISOString(),
-        updatedAt: t.updatedAt.toISOString(),
-      }));
+        paidByPersonName: t.paidByPersonId ? personMap.get(t.paidByPersonId) ?? null : null,
+        isShared: t.isShared,
+        settlementStatus: t.isShared && group.length ? computeSettlementStatus(owed, paid) : null,
+        shares: group.map((share) => ({ personName: personMap.get(share.personId) ?? "Unknown" })),
+      };
+    });
 
     fs.writeFileSync(csvPath, formatTransactionsCsv(exportDtos), "utf8");
 

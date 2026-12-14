@@ -48,6 +48,10 @@ export function handleServiceError(error: unknown) {
     );
   }
 
+  if (typeof error === "object" && error !== null && "code" in error && error.code === "P2034") {
+    return jsonNoStore({ error: { code: "WRITE_CONFLICT", message: "The balance changed during this request. Refresh and try again." } }, 409);
+  }
+
   console.error("Unhandled VAULT API error.", process.env.NODE_ENV === "development" ? error : "");
   return jsonNoStore(
     {
