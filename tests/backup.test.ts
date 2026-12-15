@@ -4,7 +4,11 @@ import { backupTables, verifyBackup } from "../scripts/verify-backup";
 import { createIsolatedPgLiteDatabase } from "./helpers/pglite-import-gateway";
 
 it("restores a synthetic snapshot including imports and linked advance repayments", async () => {
-  expect(Object.values(backupTables).sort()).toEqual(Object.values(Prisma.ModelName).sort());
+  // Restoring a financial backup must never restore access or rate limit state.
+  const ephemeralModels = new Set<Prisma.ModelName>(["MobileSession", "MobileAuthRateLimit"]);
+  expect(Object.values(backupTables).sort()).toEqual(
+    Object.values(Prisma.ModelName).filter((model) => !ephemeralModels.has(model)).sort()
+  );
   const db = await createIsolatedPgLiteDatabase();
   const tables = {} as Record<keyof typeof backupTables, unknown[]>;
   const counts: Record<string, number> = {};

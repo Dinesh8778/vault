@@ -1,17 +1,20 @@
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
+import type { NextResponse } from "next/server";
 import { getRequiredSessionSecret } from "@/lib/env";
+import { handleServiceError, jsonNoStore } from "@/lib/api/responses";
+import { mobileAccessTokenPattern } from "@/lib/auth/mobile-tokens";
+import { verifyMobileAccess } from "@/services/mobile-auth.service";
 import {
   extractTokenFromHeadersAndCookies,
   SESSION_COOKIE_NAME,
   type SessionPayload,
   verifySessionToken,
 } from "@/lib/auth/session";
-import type { ApiErrorPayload } from "@/lib/validation/common";
 
 export type AuthContext = {
   session: SessionPayload;
   source: "bearer" | "cookie";
+  mobile: boolean;
 };
 
 function parseCookieValue(cookieHeader: string | null, name: string): string | null {
@@ -69,7 +72,10 @@ export async function authenticateRequest(
     };
   }
 
-  const verification = await verifySessionToken(extracted.token, secret);
+  const mobile = extracted.source === "bearer" && mobileAccessTokenPattern.test(extracted.token);
+  const verification = mobile
+    ? await verifyMobileAccess(extracted.token)
+    : await verifySessionToken(extracted.token, secret);
   if (!verification.valid) {
     return {
       ok: false,
@@ -87,6 +93,7 @@ export async function authenticateRequest(
     context: {
       session: verification.payload,
       source: extracted.source,
+      mobile,
     },
   };
 }
@@ -98,25 +105,21 @@ export async function requireApiAuth(
   request: Request
 ): Promise<
   | { ok: true; context: AuthContext }
-  | { ok: false; response: NextResponse<ApiErrorPayload> }
+  | { ok: false; response: NextResponse }
 > {
-  const result = await authenticateRequest(request);
-  if (result.ok) {
-    return result;
+  try {
+    const result = await authenticateRequest(request);
+    if (result.ok) return result;
+    return {
+      ok: false,
+      response: jsonNoStore(
+        { error: { code: result.code, message: result.message } },
+        result.status
+      ),
+    };
+  } catch (error) {
+    return { ok: false, response: handleServiceError(error) };
   }
-
-  return {
-    ok: false,
-    response: NextResponse.json(
-      {
-        error: {
-          code: result.code,
-          message: result.message,
-        },
-      },
-      { status: result.status }
-    ),
-  };
 }
 
 /**

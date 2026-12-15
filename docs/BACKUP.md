@@ -13,9 +13,11 @@ npm run backup:db
 ```
 
 What this does (`scripts/backup-db.ts`):
-1. Connects via Prisma and snapshots all VAULT tables in one repeatable-read transaction (`VaultSettings`, `Account`, `Category`, `TripEvent`, `Person`, `Transaction`, `TransactionShare`, `Settlement`, `SettlementAllocation`, `AccountAdjustment`, import batches and reviews, advances, repayments and advance allocations) as bigint-safe JSON into `/backups/vault-backup-<ISO-timestamp>.json` (prints its SHA-256 checksum).
+1. Connects via Prisma and snapshots the financial and settings tables in one repeatable-read transaction (`VaultSettings`, `Account`, `Category`, `TripEvent`, `Person`, `Transaction`, `TransactionShare`, `Settlement`, `SettlementAllocation`, `AccountAdjustment`, import batches and reviews, advances, repayments and advance allocations) as bigint-safe JSON into `/backups/vault-backup-<ISO-timestamp>.json` (prints its SHA-256 checksum).
 2. Writes a ledger CSV recovery file to `/backups/vault-transactions-<ISO-timestamp>.csv` using VAULT's integer-paise-to-INR formatter (`formatTransactionsCsv`).
 3. When `pg_dump` is installed on `PATH`, uses `DIRECT_URL` (also accepts the legacy unpooled backup variable) to write a compressed PostgreSQL custom archive to `/backups/vault-pgdump-<ISO-timestamp>.dump`.
+
+The backup script excludes mobile session and rate-limit rows from both the JSON snapshot and the PostgreSQL archive. A branch clone, point-in-time restore, or full manual dump can contain those rows. Clear both auth tables on the restored database before allowing client traffic so old sessions cannot resume.
 
 Pass `--verify-restore` to also replay all SQL migrations into an isolated in-memory PGlite database and assert table row-count parity:
 

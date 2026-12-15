@@ -230,10 +230,17 @@ describe("Phase 6 Security & Soft-Deletion Audit", () => {
     }
   });
 
-  it("walks every route handler under src/app/api and returns 401 without a session (except login and health)", async () => {
+  it("walks every route handler under src/app/api and returns 401 without a session (except public and credential-exchange routes)", async () => {
     const prevSecret = process.env.VAULT_SESSION_SECRET;
     process.env.VAULT_SESSION_SECRET =
       "test-session-secret-minimum-32-characters-long-1234";
+
+    const publicAndCredentialRoutes = new Set([
+      "/api/health",
+      "/api/auth/login",
+      "/api/auth/mobile/refresh",
+      "/api/auth/mobile/logout",
+    ]);
 
     try {
       const routeModules = import.meta.glob<Record<string, unknown>>(
@@ -253,7 +260,7 @@ describe("Phase 6 Security & Soft-Deletion Audit", () => {
             .replace(/\/route\.ts$/, "")
             .replace(/\[([^\]]+)\]/g, "test-$1");
 
-        if (apiPath === "/api/auth/login" || apiPath === "/api/health") {
+        if (publicAndCredentialRoutes.has(apiPath)) {
           continue;
         }
 

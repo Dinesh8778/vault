@@ -13,7 +13,6 @@ export type LoginResult =
       token: string;
       expiresAt: string;
       session: SessionPayload;
-      clientType: "web" | "mobile";
     }
   | {
       ok: false;
@@ -25,7 +24,6 @@ export type LoginResult =
 
 export async function loginOwner(params: {
   passphrase: string;
-  clientType: "web" | "mobile";
   clientIdentifier: string;
 }): Promise<LoginResult> {
   const env = getServerEnv();
@@ -100,6 +98,5 @@ export async function loginOwner(params: {
     token: created.token,
     expiresAt: created.expiresAt.toISOString(),
     session: created.payload,
-    clientType: params.clientType,
   };
 }

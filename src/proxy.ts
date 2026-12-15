@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { mobileAccessTokenPattern } from "@/lib/auth/mobile-tokens";
 import {
   extractTokenFromHeadersAndCookies,
   SESSION_COOKIE_NAME,
@@ -9,6 +10,8 @@ const PUBLIC_PAGE_PATHS = new Set(["/login"]);
 const PUBLIC_API_PATHS = new Set([
   "/api/health",
   "/api/auth/login",
+  "/api/auth/mobile/refresh",
+  "/api/auth/mobile/logout",
 ]);
 
 function isStaticAsset(pathname: string): boolean {
@@ -52,7 +55,7 @@ export async function proxy(request: NextRequest) {
             message: "Server authentication is not configured.",
           },
         },
-        { status: 500 }
+        { status: 500, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -64,8 +67,13 @@ export async function proxy(request: NextRequest) {
             message: "Authentication required.",
           },
         },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       );
+    }
+
+    // Private route handlers verify the database-backed credential in requireApiAuth.
+    if (extracted.source === "bearer" && mobileAccessTokenPattern.test(extracted.token)) {
+      return NextResponse.next();
     }
 
     const verification = await verifySessionToken(extracted.token, secret);
@@ -80,7 +88,7 @@ export async function proxy(request: NextRequest) {
                 : "Invalid authentication session.",
           },
         },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
 

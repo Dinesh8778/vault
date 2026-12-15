@@ -474,6 +474,13 @@ async function validateTransactionReferences(params: {
 export async function createTransaction(
   input: CreateTransactionInput
 ): Promise<TransactionDTO> {
+  if (input.clientRequestId) {
+    const existing = await prisma.transaction.findUnique({
+      where: { clientRequestId: input.clientRequestId }, include: transactionInclude,
+    });
+    // Also return soft-deleted originals: retries must never resurrect a payment.
+    if (existing) return serializeTransaction(existing);
+  }
   const isShared = input.type === "EXPENSE" && (input.isShared || Boolean(input.paidByPersonId));
 
   let mySharePaise: bigint | null = null;
@@ -507,6 +514,7 @@ export async function createTransaction(
   const created = await prisma.$transaction(async (tx) => {
     const record = await tx.transaction.create({
       data: {
+        clientRequestId: input.clientRequestId,
         type: input.type,
         occurredAt: input.occurredAt,
         accountId: input.accountId,
@@ -539,6 +547,16 @@ export async function createTransaction(
       include: transactionInclude,
     });
     return record;
+  }).catch(async (error: unknown) => {
+    // A concurrent request can win after the initial lookup. Its unique key is
+    // committed before PostgreSQL reports our conflict; read outside the rolled-back transaction.
+    if (input.clientRequestId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const original = await prisma.transaction.findUnique({
+        where: { clientRequestId: input.clientRequestId }, include: transactionInclude,
+      });
+      if (original) return original;
+    }
+    throw error;
   });
 
   return serializeTransaction(created);

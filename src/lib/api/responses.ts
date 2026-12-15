@@ -9,6 +9,15 @@ export function jsonNoStore(body: unknown, status = 200) {
   });
 }
 
+export function rateLimitedResponse(retryAfterSeconds: number) {
+  const response = jsonNoStore(
+    { error: { code: "RATE_LIMITED", message: "Too many attempts. Try again later." } },
+    429
+  );
+  response.headers.set("Retry-After", String(retryAfterSeconds));
+  return response;
+}
+
 export function validationErrorResponse(error: ZodError) {
   return jsonNoStore(
     {

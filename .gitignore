@@ -47,6 +47,7 @@ next-env.d.ts
 .vscode/
 
 # Private local files and generated exports
+/HANDOFF.md
 /backups/
 /reports/*
 !/reports/*.md

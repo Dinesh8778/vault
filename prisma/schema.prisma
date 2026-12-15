@@ -179,6 +179,7 @@ model ImportReviewItem {
 }
 
 model Transaction {
+  clientRequestId String?         @unique @db.Uuid
   id             String          @id @default(cuid())
   type           TransactionType
   amountPaise    BigInt          @db.BigInt
@@ -348,4 +349,21 @@ model AdvanceAllocation {
   @@unique([repaymentId, advanceId])
   @@index([advanceId])
   @@index([repaymentId])
+}
+
+model MobileSession {
+  id              String   @id @default(uuid())
+  accessHash      String   @unique
+  refreshHash     String   @unique
+  accessIssuedAt  DateTime
+  accessExpiresAt DateTime
+  expiresAt       DateTime
+
+  @@index([expiresAt])
+}
+
+model MobileAuthRateLimit {
+  operation    String   @id
+  attempts     Int
+  windowEndsAt DateTime
 }

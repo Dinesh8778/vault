@@ -77,6 +77,7 @@ export const transactionListQuerySchema = z.object({
 
 export const createTransactionSchema = z
   .object({
+    clientRequestId: z.string().uuid().optional(),
     type: transactionTypeSchema,
     occurredAt: occurredAtSchema,
     accountId: nullableShortString(64),
@@ -179,13 +180,6 @@ export const createTransactionSchema = z
           message: "Destination account is only allowed on transfers.",
         });
       }
-      if (!data.categoryId) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["categoryId"],
-          message: "Category is required for income.",
-        });
-      }
       if (data.isShared || data.paidByPersonId) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -199,13 +193,6 @@ export const createTransactionSchema = z
           code: z.ZodIssueCode.custom,
           path: ["toAccountId"],
           message: "Destination account is only allowed on transfers.",
-        });
-      }
-      if (!data.categoryId) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["categoryId"],
-          message: "Category is required for expenses.",
         });
       }
       if (data.paidByPersonId) {
@@ -226,6 +213,7 @@ export const createTransactionSchema = z
     }
   })
   .transform((data) => ({
+    clientRequestId: data.clientRequestId,
     type: data.type,
     occurredAt: data.occurredAt,
     accountId: data.accountId ?? null,

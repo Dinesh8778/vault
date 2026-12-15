@@ -87,8 +87,9 @@ Open `http://localhost:3000`. Unauthenticated requests redirect to `/login`.
 ## API Endpoints (Phase 0–4)
 
 - `GET /api/health` — Public service & PostgreSQL connectivity health check
-- `POST /api/auth/login` — Rate-limited owner unlock (`clientType: "web"` sets HTTP-only cookie; `clientType: "mobile"` returns bearer token)
-- `POST /api/auth/logout` — Clears web HTTP-only session cookie
+- `POST /api/auth/login` — Rate-limited owner unlock (`clientType: "web"` sets HTTP-only cookie; `clientType: "mobile"` returns short-lived access and rotating refresh tokens)
+- `POST /api/auth/logout` — Clears the web session cookie or revokes an authenticated mobile session
+- `POST /api/auth/mobile/refresh` and `POST /api/auth/mobile/logout` — Rotate or revoke a mobile session using its refresh token. See the [mobile API contract](docs/MOBILE_API.md).
 - `GET /api/auth/session` — Returns active session metadata (accepts HTTP-only cookie or `Authorization: Bearer <token>`)
 - `GET /api/overview?month=YYYY-MM` — Overview summary, monthly cashflow totals, daily spend series, active accounts, and recent entries
 - `GET /api/accounts` / `POST /api/accounts` / `PATCH /api/accounts/[id]` — Accounts with integer-paise balance calculations (`SBI`, `Cash`, `PhonePe Wallet`, `Airtel Account`, etc.)

@@ -140,7 +140,14 @@ async function main() {
       connection.password = "";
       const pgRes = spawnSync(
         "pg_dump",
-        ["--format=custom", "--no-owner", "--no-privileges", "--file", dumpTarget, connection.href],
+        [
+          "--format=custom",
+          "--no-owner",
+          "--no-privileges",
+          '--exclude-table-data="MobileSession"',
+          '--exclude-table-data="MobileAuthRateLimit"',
+          "--file", dumpTarget, connection.href,
+        ],
         { encoding: "utf8", env: { ...process.env, PGPASSWORD: password } }
       );
       if (!pgRes.error && pgRes.status === 0) {

@@ -227,14 +227,14 @@ describe("Phase 1 Ledger Balances, Transfers, Soft Deletion & Category Validatio
       })
     ).not.toThrow();
 
-    // Expense without category -> rejected
+    // Phase 4 Quick Add allows an uncategorized expense.
     expect(() =>
       validateTransactionCategoryAssignment({
         type: "EXPENSE",
         category: null,
         subcategory: null,
       })
-    ).toThrow(ServiceError);
+    ).not.toThrow();
 
     // Income category used for Expense -> rejected
     expect(() =>
@@ -292,7 +292,7 @@ describe("Phase 1 Ledger Balances, Transfers, Soft Deletion & Category Validatio
       }).success
     ).toBe(false);
 
-    // Zod schema rejects expense without categoryId
+    // Zod schema accepts expense without categoryId
     expect(
       createTransactionSchema.safeParse({
         type: "EXPENSE",
@@ -300,7 +300,7 @@ describe("Phase 1 Ledger Balances, Transfers, Soft Deletion & Category Validatio
         accountId: SBI.id,
         amountRupees: "185.00",
       }).success
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("computes opening balance from as-of real balance minus net change of income, expense, transfers in/out, settlements, and adjustments in IST", () => {

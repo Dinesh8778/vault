@@ -279,6 +279,7 @@ export function validateTransactionCategoryAssignment(params: {
   }
 
   if (!category) {
+    if (!subcategory) return;
     throw new ServiceError(
       400,
       "CATEGORY_REQUIRED",
