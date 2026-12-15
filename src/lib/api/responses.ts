@@ -43,7 +43,14 @@ export function invalidJsonResponse() {
   );
 }
 
-export function handleServiceError(error: unknown) {
+export function logServerError(context: string, error: unknown) {
+  const code = typeof error === "object" && error !== null && "code" in error &&
+    typeof error.code === "string" && /^P\d{4}$/.test(error.code) ? error.code : "UNKNOWN";
+  console.error(context, { code, ...(process.env.NODE_ENV === "development" && code === "P2022"
+    ? { hint: "A queried column is missing. Compare the Prisma selection with the deployed schema." } : {}) });
+}
+
+export function handleServiceError(error: unknown, context = "Unhandled VAULT API error.") {
   if (isServiceError(error)) {
     return jsonNoStore(
       {
@@ -61,7 +68,7 @@ export function handleServiceError(error: unknown) {
     return jsonNoStore({ error: { code: "WRITE_CONFLICT", message: "The balance changed during this request. Refresh and try again." } }, 409);
   }
 
-  console.error("Unhandled VAULT API error.", process.env.NODE_ENV === "development" ? error : "");
+  logServerError(context, error);
   return jsonNoStore(
     {
       error: {

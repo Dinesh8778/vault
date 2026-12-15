@@ -131,7 +131,7 @@ export function TransactionDetailClient({
                 ? `Transfer from ${tx.accountName ?? ""} to ${tx.toAccountName ?? ""}`
                 : `Paid via ${tx.accountName ?? "Unknown"}${
                     tx.isShared
-                      ? ` · Split across ${tx.shares.length + 1} people`
+                      ? ` · Split across ${tx.shares.length + (myPersonalPaise > 0 ? 1 : 0)} people`
                       : ""
                   }`}
               {tx.place ? ` · ${tx.place}` : ""}

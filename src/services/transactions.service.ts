@@ -58,7 +58,12 @@ export interface TransactionDTO {
   updatedAt: string;
 }
 
-const transactionInclude = {
+// Display reads must work before optional write-side schema additions are deployed.
+export const transactionDisplaySelect = {
+  id: true, type: true, occurredAt: true, amountPaise: true, mySharePaise: true,
+  accountId: true, toAccountId: true, categoryId: true, subcategoryId: true,
+  note: true, place: true, fromPlace: true, toPlace: true, tripId: true,
+  paidByPersonId: true, extra: true, isShared: true, createdAt: true, updatedAt: true,
   account: { select: { id: true, name: true } },
   toAccount: { select: { id: true, name: true } },
   category: { select: { id: true, name: true } },
@@ -72,10 +77,10 @@ const transactionInclude = {
     },
     orderBy: [{ createdAt: "asc" }],
   },
-} satisfies Prisma.TransactionInclude;
+} satisfies Prisma.TransactionSelect;
 
 type TransactionWithRelations = Prisma.TransactionGetPayload<{
-  include: typeof transactionInclude;
+  select: typeof transactionDisplaySelect;
 }>;
 
 export function serializeTransaction(tx: TransactionWithRelations): TransactionDTO {
@@ -206,7 +211,7 @@ export async function listTransactions(query: TransactionListQuery): Promise<{
   const [rows, allMatchingForTotals, groupedCounts] = await Promise.all([
     prisma.transaction.findMany({
       where,
-      include: transactionInclude,
+      select: transactionDisplaySelect,
       orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -278,7 +283,7 @@ export async function listTransactionsForExport(filters: {
   const where = buildWhereClause(filters);
   const rows = await prisma.transaction.findMany({
     where,
-    include: transactionInclude,
+    select: transactionDisplaySelect,
     orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
   });
   return rows.map(serializeTransaction);
@@ -287,7 +292,7 @@ export async function listTransactionsForExport(filters: {
 export async function getTransactionById(id: string): Promise<TransactionDTO> {
   const tx = await prisma.transaction.findFirst({
     where: { id, isDeleted: false },
-    include: transactionInclude,
+    select: transactionDisplaySelect,
   });
 
   if (!tx) {
@@ -476,7 +481,7 @@ export async function createTransaction(
 ): Promise<TransactionDTO> {
   if (input.clientRequestId) {
     const existing = await prisma.transaction.findUnique({
-      where: { clientRequestId: input.clientRequestId }, include: transactionInclude,
+      where: { clientRequestId: input.clientRequestId }, select: transactionDisplaySelect,
     });
     // Also return soft-deleted originals: retries must never resurrect a payment.
     if (existing) return serializeTransaction(existing);
@@ -544,7 +549,7 @@ export async function createTransaction(
               }
             : undefined,
       },
-      include: transactionInclude,
+      select: transactionDisplaySelect,
     });
     return record;
   }).catch(async (error: unknown) => {
@@ -552,7 +557,7 @@ export async function createTransaction(
     // committed before PostgreSQL reports our conflict; read outside the rolled-back transaction.
     if (input.clientRequestId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const original = await prisma.transaction.findUnique({
-        where: { clientRequestId: input.clientRequestId }, include: transactionInclude,
+        where: { clientRequestId: input.clientRequestId }, select: transactionDisplaySelect,
       });
       if (original) return original;
     }
@@ -568,7 +573,8 @@ export async function updateTransaction(
 ): Promise<TransactionDTO> {
   const existing = await prisma.transaction.findFirst({
     where: { id, isDeleted: false },
-    include: {
+    select: {
+      ...transactionDisplaySelect,
       shares: {
         include: { allocations: { select: { amountPaise: true } } },
       },
@@ -634,13 +640,10 @@ export async function updateTransaction(
   const hasExistingAllocations = existing.shares.some(
     (s) => s.allocations.length > 0
   );
-
-  if (modifyingSplit && hasExistingAllocations) {
-    throw new ServiceError(
-      409,
-      "SETTLED_SHARES_LOCKED",
-      "Cannot modify amount, shares, or payer on a shared transaction that already has settlement allocations."
-    );
+  const identityChanged = nextType !== existing.type || nextAmountPaise !== existing.amountPaise ||
+    nextIsShared !== existing.isShared || nextPaidByPersonId !== existing.paidByPersonId;
+  if (hasExistingAllocations && identityChanged) {
+    throw new ServiceError(409, "SETTLED_SHARES_LOCKED", "Remove linked settlements before changing the expense amount, type or payer.");
   }
 
   let nextMySharePaise: bigint | null = existing.mySharePaise;
@@ -652,7 +655,7 @@ export async function updateTransaction(
   } else if (modifyingSplit) {
     const splitMode =
       input.splitMode ??
-      (input.shares && input.shares.length > 0 ? "CUSTOM" : "EQUAL");
+      (existing.shares.length > 0 || input.shares?.length ? "CUSTOM" : "EQUAL");
     const built = buildValidatedSharedShares({
       totalAmountPaise: nextAmountPaise,
       paidByPersonId: nextPaidByPersonId,
@@ -673,6 +676,16 @@ export async function updateTransaction(
     nextMySharePaise = built.mySharePaise;
     nextShareRows = built.shares;
   }
+
+  const splitChanged = identityChanged ||
+    nextMySharePaise !== existing.mySharePaise || (nextShareRows !== null &&
+      (nextShareRows.length !== existing.shares.length || nextShareRows.some((share) =>
+        !existing.shares.some((old) => old.personId === share.personId && old.amountPaise === share.amountPaise))));
+  if (hasExistingAllocations && splitChanged) {
+    throw new ServiceError(409, "SETTLED_SHARES_LOCKED", "Cannot modify amount, shares, or payer on a shared transaction that already has settlement allocations.");
+  }
+  // Metadata-only edits must preserve share IDs and their payment allocations.
+  if (!splitChanged) nextShareRows = null;
 
   await validateTransactionReferences({
     type: nextType,
@@ -729,7 +742,7 @@ export async function updateTransaction(
         paidByPersonId: nextPaidByPersonId,
         extra: nextExtra,
       },
-      include: transactionInclude,
+      select: transactionDisplaySelect,
     });
   });
 
@@ -743,9 +756,7 @@ export async function softDeleteTransaction(id: string): Promise<{
 }> {
   const existing = await prisma.transaction.findFirst({
     where: { id, isDeleted: false },
-    include: {
-      shares: { include: { allocations: { select: { id: true } } } },
-    },
+    select: { id: true, shares: { select: { allocations: { select: { id: true } } } } },
   });
 
   if (!existing) {
@@ -768,6 +779,7 @@ export async function softDeleteTransaction(id: string): Promise<{
       isDeleted: true,
       deletedAt,
     },
+    select: { id: true },
   });
 
   return {

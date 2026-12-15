@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VaultPage } from "@/components/layout/VaultShell";
+import { VaultSkeleton } from "@/components/layout/VaultSkeleton";
+import { DataLoadError } from "@/components/ui/DataLoadError";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
+import { SplitSummary } from "./SplitSummary";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { MaterialIcon } from "@/components/ui/MaterialIcon";
@@ -71,6 +74,7 @@ export function TransactionsClient({
   const [categories] = useState<CategoryDTO[]>(initialCategories);
   const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
@@ -191,6 +195,7 @@ export function TransactionsClient({
     }
     const controller = new AbortController();
     fetchAbortRef.current = controller;
+    setLoadError(false);
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -205,15 +210,21 @@ export function TransactionsClient({
 
       const txRes = await fetch(`/api/transactions?${params.toString()}`, {
         signal: controller.signal,
+        cache: "no-store",
       });
 
-      if (txRes.ok) {
+      if (!txRes.ok) throw new Error("Transactions request failed");
+      if (fetchAbortRef.current === controller) {
         const data = (await txRes.json()) as {
           transactions: TransactionDTO[];
           totals: typeof initialTotals;
           typeCounts?: TransactionTypeCounts;
           nextCursor: string | null;
         };
+        if (!Array.isArray(data.transactions) || !Number.isSafeInteger(data.totals?.transactionCount)) {
+          throw new Error("Invalid Transactions response");
+        }
+        if (fetchAbortRef.current !== controller) return;
         setTransactions((prev) =>
           cursor ? [...prev, ...data.transactions] : data.transactions
         );
@@ -227,7 +238,7 @@ export function TransactionsClient({
       if (error instanceof DOMException && error.name === "AbortError") {
         return;
       }
-      throw error;
+      if (fetchAbortRef.current === controller) setLoadError(true);
     } finally {
       if (fetchAbortRef.current === controller) {
         setLoading(false);
@@ -273,6 +284,13 @@ export function TransactionsClient({
   if (accountId) exportQuery.set("accountId", accountId);
   if (categoryId) exportQuery.set("categoryId", categoryId);
   const exportHref = `/api/transactions/export?${exportQuery.toString()}`;
+
+  if (loading || loadError) return (
+    <VaultPage month={month} onMonthChange={(nextMonth) => applyFilters({ month: nextMonth })}>
+      {loading ? <VaultSkeleton page="Transactions" /> :
+        <DataLoadError page={`Transactions for ${formatMonthLong(month)}`} onRetry={() => void fetchLedger({ month, typeFilter, accountId, categoryId })} />}
+    </VaultPage>
+  );
 
   return (
     <VaultPage
@@ -614,6 +632,7 @@ export function TransactionsClient({
                             : `-${formatInrFromPaise(tx.amountPaise)}`}
                         </td>
                         <td className="py-md px-md whitespace-nowrap">
+                          <SplitSummary transaction={tx} />
                           {tx.type === "TRANSFER" ? (
                             <Badge variant="info">Excluded</Badge>
                           ) : tx.isShared ? (
@@ -762,6 +781,7 @@ export function TransactionsClient({
                             {getTransactionSignedAmount(tx)}
                           </span>
                         </Link>
+                        <SplitSummary transaction={tx} />
                         <div className="px-sm py-xs border-t border-border/60 flex items-center justify-end gap-xs">
                           <Link
                             href={`/transactions/${tx.id}`}

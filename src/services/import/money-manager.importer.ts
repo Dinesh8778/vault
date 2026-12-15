@@ -488,6 +488,7 @@ export function createPrismaImportGateway(prisma: PrismaClient): ImportStorageGa
             importBatchId: batchId,
             extra: tx.extra as Prisma.InputJsonValue,
           },
+          select: { id: true },
         });
         return "inserted";
       } catch (error) {

@@ -9,6 +9,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:idempotency": "tsx scripts/test-idempotency.ts",
+    "ledger:compare": "tsx scripts/compare-ledgers.ts",
     "test:watch": "vitest",
     "db:generate": "prisma generate",
     "db:migrate:deploy": "prisma migrate deploy",

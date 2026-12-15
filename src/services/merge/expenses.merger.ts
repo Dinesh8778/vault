@@ -1106,6 +1106,7 @@ export function createPrismaExpensesMergeGateway(
         await db.transaction.update({
           where: { id: tx.id },
           data: updateData,
+          select: { id: true },
         });
 
         if (sharedEnriched && params.sharePlan) {

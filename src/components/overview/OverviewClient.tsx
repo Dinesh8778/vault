@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { VaultSkeleton } from "@/components/layout/VaultSkeleton";
+import { DataLoadError } from "@/components/ui/DataLoadError";
 import { VaultPage } from "@/components/layout/VaultShell";
 import { TransactionFormSheet } from "@/components/transactions/TransactionFormSheet";
 import { Badge } from "@/components/ui/Badge";
@@ -32,6 +34,9 @@ export function OverviewClient({
   const [people, setPeople] = useState<PersonDTO[]>(initialPeople);
   const [amountsHidden, setAmountsHidden] = useState(false);
   const [loadingMonth, setLoadingMonth] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [requestedMonth, setRequestedMonth] = useState(initialOverview.month);
+  const fetchAbortRef = useRef<AbortController | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
   const [reserveModalOpen, setReserveModalOpen] = useState(false);
@@ -45,16 +50,28 @@ export function OverviewClient({
     amountsHidden ? "₹••••••" : formatInrFromPaise(paise, options);
 
   async function refreshOverview(targetMonth: string = overview.month) {
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+    setRequestedMonth(targetMonth);
+    setLoadError(false);
     setLoadingMonth(true);
     try {
       const ovRes = await fetch(
-        `/api/overview?month=${encodeURIComponent(targetMonth)}`
+        `/api/overview?month=${encodeURIComponent(targetMonth)}`,
+        { cache: "no-store", signal: controller.signal }
       );
-      if (ovRes.ok) {
-        setOverview((await ovRes.json()) as OverviewSummaryDTO);
+      if (!ovRes.ok) throw new Error("Overview request failed");
+      const data = (await ovRes.json()) as OverviewSummaryDTO;
+      if (data.month !== targetMonth || !Array.isArray(data.accounts) ||
+          !Array.isArray(data.recentTransactions) || !Number.isSafeInteger(data.monthSummary?.transactionCount)) {
+        throw new Error("Invalid Overview response");
       }
+      if (fetchAbortRef.current === controller) setOverview(data);
+    } catch {
+      if (!controller.signal.aborted && fetchAbortRef.current === controller) setLoadError(true);
     } finally {
-      setLoadingMonth(false);
+      if (fetchAbortRef.current === controller) setLoadingMonth(false);
     }
   }
 
@@ -121,11 +138,26 @@ export function OverviewClient({
     accounts,
     recentTransactions,
   } = overview;
+  const hasReceivable = moneyToCollect.totalToCollectPaise > 0;
+  const hasPayable = moneyToCollect.totalYouOwePaise > 0;
+  const hasOutstanding = hasReceivable || hasPayable;
+  const collectionLabel = hasReceivable ? "Money to collect" : hasPayable ? "You owe" : "Settled";
+  const collectionAmount = hasReceivable ? moneyToCollect.totalToCollectPaise : moneyToCollect.totalYouOwePaise;
+  const collectionStatus = !hasOutstanding ? "SETTLED" : moneyToCollect.pendingPeopleCount > 0
+    ? `${moneyToCollect.pendingPeopleCount} ${moneyToCollect.pendingPeopleCount === 1 ? "person" : "people"} · PENDING`
+    : "OUTSTANDING";
   const maxDailySpend = Math.max(
     1,
     ...dailySpendSeries.map((point) => point.amountPaise)
   );
   const hasAnySpend = dailySpendSeries.some((point) => point.amountPaise > 0);
+
+  if (loadingMonth || loadError) return (
+    <VaultPage month={requestedMonth} onMonthChange={handleMonthChange}>
+      {loadingMonth ? <VaultSkeleton page="Overview" /> :
+        <DataLoadError page={`Overview for ${formatMonthLong(requestedMonth)}`} onRetry={() => void refreshOverview(requestedMonth)} />}
+    </VaultPage>
+  );
 
   return (
     <VaultPage
@@ -330,21 +362,19 @@ export function OverviewClient({
           >
             <div className="flex flex-col gap-xs">
               <span className="font-label text-label-xs uppercase text-text-secondary">
-                MONEY TO COLLECT
+                {collectionLabel}
               </span>
               <span className="font-mono text-headline-md text-strong-accent tabular-nums">
-                {maskOrFormat(moneyToCollect.totalToCollectPaise)}
+                {maskOrFormat(collectionAmount)}
               </span>
-              {moneyToCollect.totalYouOwePaise > 0 ? (
+              {hasReceivable && hasPayable ? (
                 <span className="font-body text-body-sm text-text-secondary">
                   You owe {maskOrFormat(moneyToCollect.totalYouOwePaise)}
                 </span>
               ) : null}
             </div>
-            <Badge variant={moneyToCollect.pendingPeopleCount > 0 ? "warning" : "success"}>
-              {moneyToCollect.pendingPeopleCount > 0
-                ? `${moneyToCollect.pendingPeopleCount} PENDING`
-                : "SETTLED"}
+            <Badge variant={hasOutstanding ? "warning" : "success"}>
+              {collectionStatus}
             </Badge>
           </Link>
 
@@ -553,20 +583,18 @@ export function OverviewClient({
             >
               <div className="flex flex-col gap-xs">
                 <span className="font-label text-label-xs uppercase text-text-secondary group-hover:text-on-surface">
-                  MONEY TO COLLECT
+                  {collectionLabel}
                 </span>
                 <span className="font-mono text-headline-md text-strong-accent tabular-nums group-hover:underline">
-                  {maskOrFormat(moneyToCollect.totalToCollectPaise)}
+                  {maskOrFormat(collectionAmount)}
                 </span>
               </div>
               <Badge
                 variant={
-                  moneyToCollect.pendingPeopleCount > 0 ? "warning" : "success"
+                  hasOutstanding ? "warning" : "success"
                 }
               >
-                {moneyToCollect.pendingPeopleCount > 0
-                  ? `${moneyToCollect.pendingPeopleCount} PENDING`
-                  : "SETTLED"}
+                {collectionStatus}
               </Badge>
             </Link>
 
@@ -590,7 +618,7 @@ export function OverviewClient({
               </div>
             ) : (
               <p className="font-body text-body-sm text-text-secondary">
-                All shared expenses are settled.
+                {hasOutstanding ? "Outstanding balances remain." : "All shared expenses are settled."}
               </p>
             )}
 

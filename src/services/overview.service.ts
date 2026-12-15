@@ -17,7 +17,7 @@ import {
   getVaultSettings,
   type SafeToSpendDTO,
 } from "./safe-to-spend.service";
-import { serializeTransaction, type TransactionDTO } from "./transactions.service";
+import { serializeTransaction, transactionDisplaySelect, type TransactionDTO } from "./transactions.service";
 
 export interface OverviewSummaryDTO {
   month: string;
@@ -91,21 +91,7 @@ export async function getOverviewSummary(month?: string): Promise<OverviewSummar
         isDeleted: false,
         occurredAt: { gte: start, lt: end },
       },
-      include: {
-        account: { select: { id: true, name: true } },
-        toAccount: { select: { id: true, name: true } },
-        category: { select: { id: true, name: true } },
-        subcategory: { select: { id: true, name: true } },
-        trip: { select: { id: true, name: true } },
-        paidByPerson: { select: { id: true, name: true } },
-        shares: {
-          include: {
-            person: { select: { id: true, name: true } },
-            allocations: { select: { amountPaise: true } },
-          },
-          orderBy: [{ createdAt: "asc" }],
-        },
-      },
+      select: transactionDisplaySelect,
       orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
       take: 5,
     }),

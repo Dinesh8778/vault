@@ -10,6 +10,7 @@ import {
   type AdvanceRepaymentRecordDTO,
 } from "./advances.service";
 import {
+  buildUnifiedOwedToMeEntries,
   computeSettlementStatus,
   planFifoSettlementAllocations,
   validateSettlementAccountForMethod,
@@ -362,47 +363,23 @@ export async function listSettlementsSummary(): Promise<SettlementsSummaryDTO> {
 }
 
 export async function getOverviewMoneyToCollect(): Promise<OverviewMoneyToCollectDTO> {
-  const rawShares = await prisma.transactionShare.findMany({
-    where: {
-      transaction: { isDeleted: false },
-    },
-    include: {
-      person: { select: { id: true, name: true } },
-      transaction: {
-        select: {
-          occurredAt: true,
-          note: true,
-          paidByPersonId: true,
-          category: { select: { name: true } },
-        },
-      },
-      allocations: { select: { amountPaise: true } },
-    },
+  // Outstanding balances are all-time, exactly as on the Settlements page.
+  const [summary, advances] = await Promise.all([listSettlementsSummary(), listAdvancesSummary()]);
+  const unified = buildUnifiedOwedToMeEntries({
+    sharedOwedToMe: summary.owedToMe,
+    advancesByPerson: advances.advancesByPerson,
+    advances: advances.advances,
   });
-
-  const flattened = rawShares.map((s) => ({
-    id: s.id,
-    personId: s.personId,
-    personName: s.person.name,
-    amountPaise: s.amountPaise,
-    allocatedPaise: s.allocations.reduce((sum, a) => sum + a.amountPaise, 0n),
-    paidByPersonId: s.transaction.paidByPersonId,
-    occurredAt: s.transaction.occurredAt,
-    note: s.transaction.note,
-    categoryName: s.transaction.category?.name ?? null,
-  }));
-
-  const agg = buildPersonAggregates(flattened);
-  const pendingOwed = agg.owedToMe.filter((x) => x.remainingPaise > 0);
+  const pendingOwed = unified.entries.filter((person) => person.totalRemainingPaise > 0);
 
   return {
-    totalToCollectPaise: paiseToSafeNumber(agg.totalToCollectPaise),
-    totalYouOwePaise: paiseToSafeNumber(agg.totalYouOwePaise),
+    totalToCollectPaise: unified.totalPendingOwedPaise,
+    totalYouOwePaise: summary.totalYouOwePaise,
     pendingPeopleCount: pendingOwed.length,
     topPeople: pendingOwed.slice(0, 5).map((p) => ({
       personId: p.personId,
       name: p.name,
-      remainingPaise: p.remainingPaise,
+      remainingPaise: p.totalRemainingPaise,
     })),
   };
 }

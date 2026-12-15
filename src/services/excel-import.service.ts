@@ -1176,6 +1176,7 @@ export async function commitExcelImport(params: {
             rawRow: row.rawValues,
           },
         },
+        select: { id: true },
       });
 
       if (row.parsed.isShared && row.parsed.shares.length > 0) {
