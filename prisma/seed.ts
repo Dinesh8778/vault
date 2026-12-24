@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { AccountType, PrismaClient } from "@prisma/client";
-import { VAULT_ACCOUNTS } from "../src/lib/constants";
+import { VAULT_ACCOUNTS, VAULT_SEED_TRIPS } from "../src/lib/constants";
+import { ensureLaundryCategories } from "../src/services/categories.service";
 import { syncPersonalizedCategories } from "../src/services/category-normalization";
 
 if (fs.existsSync(".env.local")) {
@@ -31,6 +32,18 @@ export async function seedVaultBaseline(client: PrismaClient = prisma) {
   }
 
   await syncPersonalizedCategories(client);
+  await ensureLaundryCategories(client);
+
+  await client.tripEvent.createMany({
+    data: VAULT_SEED_TRIPS.map((t) => ({ slug: t.slug, name: t.name })),
+    skipDuplicates: true,
+  });
+
+  await client.vaultSettings.upsert({
+    where: { id: "default" },
+    update: {},
+    create: { id: "default", monthlyReservePaise: 0n },
+  });
 }
 
 if (require.main === module) {

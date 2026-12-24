@@ -2,9 +2,6 @@ import { prisma } from "@/lib/db";
 
 export interface SystemHealthStatus {
   status: "ok" | "degraded";
-  service: "vault-api";
-  phase: "mvp";
-  database: "connected" | "unconfigured" | "unreachable";
   timestamp: string;
 }
 
@@ -12,31 +9,13 @@ export async function getSystemHealthStatus(): Promise<SystemHealthStatus> {
   const timestamp = new Date().toISOString();
 
   if (!process.env.DATABASE_URL) {
-    return {
-      status: "degraded",
-      service: "vault-api",
-      phase: "mvp",
-      database: "unconfigured",
-      timestamp,
-    };
+    return { status: "degraded", timestamp };
   }
 
   try {
     await prisma.$queryRaw`SELECT 1`;
-    return {
-      status: "ok",
-      service: "vault-api",
-      phase: "mvp",
-      database: "connected",
-      timestamp,
-    };
+    return { status: "ok", timestamp };
   } catch {
-    return {
-      status: "degraded",
-      service: "vault-api",
-      phase: "mvp",
-      database: "unreachable",
-      timestamp,
-    };
+    return { status: "degraded", timestamp };
   }
 }

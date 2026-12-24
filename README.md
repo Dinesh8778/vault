@@ -10,7 +10,7 @@ Phase 0 establishes the core application foundation:
 - Reusable UI primitives (`Badge`, `Button`, `Card`, `AccountInteractiveCard`, `InputField`, `DataTable`, `BottomSheet`, `MaterialIcon`)
 - PostgreSQL + Prisma schema using `BIGINT` integer paise for all monetary columns, plus initial SQL migration and baseline seed script
 - Service layer (`src/services/`) and Zod validation (`src/lib/validation/`) separated from React UI
-- Owner-only authentication (`bcryptjs` passphrase hash, signed HTTP-only session cookie, session expiration, login rate limiting, and `Authorization: Bearer` support for future mobile clients)
+- Owner-only authentication (`bcryptjs` passphrase hash, signed HTTP-only session cookie, session expiration, and login rate limiting)
 
 ---
 
@@ -84,26 +84,62 @@ Open `http://localhost:3000`. Unauthenticated requests redirect to `/login`.
 
 ---
 
-## API Endpoints (Phase 0–4)
+## Status & Database Notes
 
-- `GET /api/health` — Public service & PostgreSQL connectivity health check
-- `POST /api/auth/login` — Rate-limited owner unlock (`clientType: "web"` sets HTTP-only cookie; `clientType: "mobile"` returns short-lived access and rotating refresh tokens)
-- `POST /api/auth/logout` — Clears the web session cookie or revokes an authenticated mobile session
-- `POST /api/auth/mobile/refresh` and `POST /api/auth/mobile/logout` — Rotate or revoke a mobile session using its refresh token. See the [mobile API contract](docs/MOBILE_API.md).
-- `GET /api/auth/session` — Returns active session metadata (accepts HTTP-only cookie or `Authorization: Bearer <token>`)
-- `GET /api/overview?month=YYYY-MM` — Overview summary, monthly cashflow totals, daily spend series, active accounts, and recent entries
-- `GET /api/accounts` / `POST /api/accounts` / `PATCH /api/accounts/[id]` — Accounts with integer-paise balance calculations (`SBI`, `Cash`, `PhonePe Wallet`, `Airtel Account`, etc.)
-- `GET /api/categories` / `POST /api/categories` / `PATCH /api/categories/[id]` — Hierarchical categories and subcategories
-- `GET /api/transactions?month=YYYY-MM&accountId=...&categoryId=...` / `POST /api/transactions` / `GET|PATCH|DELETE /api/transactions/[id]` — Expenses (including shared splits & external payers), income, single-row transfers, and soft deletion
-- `GET /api/people` / `POST /api/people` / `PATCH /api/people/[id]` — People management for shared expenses and settlements
-- `GET /api/settlements` / `POST /api/settlements` / `DELETE /api/settlements/[id]` — Settlements with automatic oldest-share FIFO allocation
-- `GET /api/settlements/people/[personId]` — Per-person share & settlement allocation breakdown
-- `GET /api/reconciliation` / `POST /api/reconciliation` — Opening balance reconciliation report, latest import batch summary, and pending import review items
-- `GET /api/merge/review` / `POST /api/merge/review/[id]` — Expenses workbook merge review queue and manual resolution (`MERGE_INTO_TRANSACTION`, `CREATE_NEW`, `DISMISS`)
-- `GET /api/trips` / `POST /api/trips` — Trip/event listing (seeded from workbook history) and creation
-- `GET /api/transactions/export?month=YYYY-MM&accountId=...&categoryId=...` — CSV export with readable INR amounts from integer paise
-- `GET /api/settings/vault` / `PATCH /api/settings/vault` — Monthly reserve setting for Safe-to-Spend
-- `GET /api/accounts/[id]/adjustments` / `POST /api/accounts/[id]/adjustments` — Account history and internal reconciliation adjustments with required notes
+- The native mobile app (`../vault-app/`) was abandoned and archived. All mobile-only auth routes, bearer token handling, and `docs/MOBILE_API.md` have been removed from the web backend.
+- Authentication is web-only via the signed, HTTP-only `vault_session` cookie.
+- The `MobileSession` and `MobileAuthRateLimit` tables and migration `0008_mobile_sessions` are intentionally kept in the schema/database (no drop migration).
+- Migration `0009_transaction_idempotency` adds the optional nullable unique `clientRequestId` UUID column on `Transaction` for idempotent `POST /api/transactions` creates.
+
+---
+
+## API Endpoints
+
+All routes except `/api/health` and `/api/auth/login` require the signed `vault_session` cookie (`Authorization: Bearer` headers are rejected with `401`). All `GET` routes are read-only. Removed `/api/auth/mobile/*` paths return `404`.
+
+| Route | Methods | Auth | Purpose |
+| --- | --- | --- | --- |
+| `/api/health` | `GET` | Public | Minimal `{ status, timestamp }` health check (`200` ok, `503` degraded) |
+| `/api/auth/login` | `POST` | Public (passphrase) | Rate-limited web login (`clientType: "web"`, default); sets HTTP-only `vault_session` cookie |
+| `/api/auth/logout` | `POST` | Cookie | Clears the `vault_session` cookie |
+| `/api/auth/session` | `GET` | Cookie | Returns active session metadata |
+| `/api/overview` | `GET` | Cookie | Month summary, balances, safe-to-spend, and recent activity |
+| `/api/accounts` | `GET`, `POST` | Cookie | List/create accounts (integer-paise balances) |
+| `/api/accounts/[id]` | `PATCH`, `DELETE` | Cookie | Edit/delete account with safeguards |
+| `/api/accounts/[id]/adjustments` | `GET`, `POST` | Cookie | Account adjustment history and reconciliation adjustments |
+| `/api/categories` | `GET`, `POST` | Cookie | List/create hierarchical categories and subcategories |
+| `/api/categories/[id]` | `PATCH`, `DELETE` | Cookie | Edit/delete category |
+| `/api/people` | `GET`, `POST` | Cookie | List/create people for shared expenses and settlements |
+| `/api/people/[id]` | `PATCH`, `DELETE` | Cookie | Edit/delete person |
+| `/api/transactions` | `GET`, `POST` | Cookie | Filtered cursor ledger and transaction create (supports optional `clientRequestId` UUID idempotency) |
+| `/api/transactions/[id]` | `GET`, `PATCH`, `DELETE` | Cookie | Transaction detail, edit, and soft delete |
+| `/api/transactions/export` | `GET` | Cookie | CSV export with INR formatting from integer paise |
+| `/api/settlements` | `GET`, `POST` | Cookie | Shared expense obligations and FIFO settlements |
+| `/api/settlements/[id]` | `DELETE` | Cookie | Remove settlement payment and allocations |
+| `/api/settlements/people/[personId]` | `GET` | Cookie | Per-person share, settlement, and advance history |
+| `/api/settlements/shares/[id]` | `DELETE` | Cookie | Remove eligible unallocated share |
+| `/api/advances` | `GET`, `POST` | Cookie | List/create lending advances |
+| `/api/advances/[id]` | `DELETE` | Cookie | Guarded soft delete of an advance |
+| `/api/advances/repayments` | `POST` | Cookie | Record FIFO advance repayment |
+| `/api/advances/repayments/[id]` | `DELETE` | Cookie | Soft delete advance repayment |
+| `/api/trips` | `GET`, `POST` | Cookie | List/create trip events (default trips are seeded by `prisma/seed.ts`) |
+| `/api/reconciliation` | `GET`, `POST` | Cookie | Reconciliation report and opening reconciliation |
+| `/api/merge/review` | `GET` | Cookie | Workbook merge review queue |
+| `/api/merge/review/[id]` | `POST` | Cookie | Resolve merge review item (`MERGE_INTO_TRANSACTION`, `CREATE_NEW`, `DISMISS`) |
+| `/api/settings/vault` | `GET`, `PATCH` | Cookie | Monthly reserve setting for Safe-to-Spend |
+| `/api/excel/export` | `GET` | Cookie | Excel workbook export |
+| `/api/excel/import/inspect` | `POST` | Cookie | Validate and preview Excel workbook upload |
+| `/api/excel/import/commit` | `POST` | Cookie | Commit validated Excel workbook import |
+| `/api/excel/import/history` | `GET` | Cookie | List Excel import history |
+
+---
+
+## Operating the App
+
+- **Run migrations on production:** Migrations are intentionally separate from Vercel builds/previews. Back up first, rehearse on an isolated Neon branch, verify pending SQL, then run `npx prisma migrate deploy` against the production `DIRECT_URL` (unpooled TLS URL) and verify with `npx prisma migrate status`. Never run `prisma migrate dev`, reset, or seed production. See [docs/DEPLOY.md](docs/DEPLOY.md).
+- **Back up the database:** Run `npm run backup:db -- --verify-restore` locally to create a SHA-256 verified JSON snapshot, CSV recovery export, and optional `pg_dump` custom archive in `/backups` (gitignored). Automated daily backups run via [`.github/workflows/daily-backup.yml`](.github/workflows/daily-backup.yml). See [docs/BACKUP.md](docs/BACKUP.md).
+- **Rotate the password hash (`VAULT_PASSWORD_HASH`):** Generate a new bcrypt hash (cost 12) for the new passphrase and update `VAULT_PASSWORD_HASH` in Vercel **Project Settings > Environment Variables > Production** (raw hash without quotes; escape `$` as `\$` only in local dotenv files), then redeploy. Also rotate `VAULT_SESSION_SECRET` at the same time to sign out any existing sessions.
+- **Rotate the session secret (`VAULT_SESSION_SECRET`):** Generate at least 32 random bytes (hex or base64), update `VAULT_SESSION_SECRET` in Vercel Production, and redeploy. Changing this value immediately invalidates all existing `vault_session` cookies.
 
 ---
 

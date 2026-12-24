@@ -238,8 +238,6 @@ describe("Phase 6 Security & Soft-Deletion Audit", () => {
     const publicAndCredentialRoutes = new Set([
       "/api/health",
       "/api/auth/login",
-      "/api/auth/mobile/refresh",
-      "/api/auth/mobile/logout",
     ]);
 
     try {
@@ -349,7 +347,7 @@ describe("Phase 6 Security & Soft-Deletion Audit", () => {
           const badJsonReq = new NextRequest(`http://localhost:3000${apiPath}`, {
             method,
             headers: {
-              Authorization: `Bearer ${token}`,
+              Cookie: `vault_session=${token}`,
               "Content-Type": "application/json",
               "x-forwarded-for": `198.51.100.${checkedPayloads.length + 1}`,
             },
@@ -371,7 +369,7 @@ describe("Phase 6 Security & Soft-Deletion Audit", () => {
           const emptyBodyReq = new NextRequest(`http://localhost:3000${apiPath}`, {
             method,
             headers: {
-              Authorization: `Bearer ${token}`,
+              Cookie: `vault_session=${token}`,
               "Content-Type": "application/json",
               "x-forwarded-for": `198.51.100.${checkedPayloads.length + 100}`,
             },
@@ -396,7 +394,7 @@ describe("Phase 6 Security & Soft-Deletion Audit", () => {
           const invalidSchemaReq = new NextRequest(`http://localhost:3000${apiPath}`, {
             method,
             headers: {
-              Authorization: `Bearer ${token}`,
+              Cookie: `vault_session=${token}`,
               "Content-Type": "application/json",
               "x-forwarded-for": `198.51.100.${checkedPayloads.length + 50}`,
             },

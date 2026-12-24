@@ -26,16 +26,22 @@ describe("Zod validation schemas", () => {
     expect(rupeeStringToPaiseSchema.safeParse("").success).toBe(false);
   });
 
-  it("validates login payloads for web and mobile clients", () => {
-    const webPayload = loginRequestSchema.parse({ passphrase: "my-secret-passphrase" });
-    expect(webPayload.clientType).toBe("web");
+  it("validates login payloads for web clients only and rejects mobile", () => {
+    const defaultPayload = loginRequestSchema.parse({ passphrase: "my-secret-passphrase" });
+    expect(defaultPayload.clientType).toBe("web");
 
-    const mobilePayload = loginRequestSchema.parse({
+    const explicitWebPayload = loginRequestSchema.parse({
       passphrase: "my-secret-passphrase",
-      clientType: "mobile",
+      clientType: "web",
     });
-    expect(mobilePayload.clientType).toBe("mobile");
+    expect(explicitWebPayload.clientType).toBe("web");
 
+    expect(
+      loginRequestSchema.safeParse({
+        passphrase: "my-secret-passphrase",
+        clientType: "mobile",
+      }).success
+    ).toBe(false);
     expect(loginRequestSchema.safeParse({ passphrase: "" }).success).toBe(false);
     expect(
       loginRequestSchema.safeParse({ passphrase: "ok", clientType: "desktop" }).success

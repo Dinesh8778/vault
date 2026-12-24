@@ -351,6 +351,7 @@ model AdvanceAllocation {
   @@index([repaymentId])
 }
 
+// Unused: mobile auth surface was removed; this model and database table are kept on purpose.
 model MobileSession {
   id              String   @id @default(uuid())
   accessHash      String   @unique
@@ -362,6 +363,7 @@ model MobileSession {
   @@index([expiresAt])
 }
 
+// Unused: mobile auth surface was removed; this model and database table are kept on purpose.
 model MobileAuthRateLimit {
   operation    String   @id
   attempts     Int

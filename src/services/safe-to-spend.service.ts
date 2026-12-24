@@ -152,12 +152,7 @@ export async function getVaultSettings(): Promise<{
   });
   if (existing) return existing;
 
-  return prisma.vaultSettings.upsert({
-    where: { id: "default" },
-    update: {},
-    create: { id: "default", monthlyReservePaise: 0n },
-    select: { id: true, monthlyReservePaise: true },
-  });
+  return { id: "default", monthlyReservePaise: 0n };
 }
 
 export async function updateVaultSettings(

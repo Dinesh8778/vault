@@ -53,38 +53,13 @@ export async function listCategoriesHierarchy(options?: {
   const includeInactive = options?.includeInactive ?? false;
   const kindFilter = options?.kind;
 
-  let categories = await prisma.category.findMany({
+  const categories = await prisma.category.findMany({
     where: {
       ...(includeInactive ? {} : { isActive: true }),
       ...(kindFilter ? { kind: { in: [kindFilter, "BOTH"] } } : {}),
     },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
-
-  if (!kindFilter || kindFilter === "EXPENSE") {
-    const hasLaundryParent = categories.some(
-      (cat) =>
-        cat.parentId === null &&
-        (cat.slug === LAUNDRY_CATEGORY_SLUG ||
-          cat.name.trim().toLowerCase() === LAUNDRY_CATEGORY_NAME.toLowerCase())
-    );
-    const hasLaundrySub = categories.some(
-      (cat) =>
-        cat.parentId !== null &&
-        (cat.slug === LAUNDRY_SUBCATEGORY_SLUG ||
-          cat.name.trim().toLowerCase() === LAUNDRY_SUBCATEGORY_NAME.toLowerCase())
-    );
-    if (!hasLaundryParent || !hasLaundrySub) {
-      await ensureLaundryCategories();
-      categories = await prisma.category.findMany({
-        where: {
-          ...(includeInactive ? {} : { isActive: true }),
-          ...(kindFilter ? { kind: { in: [kindFilter, "BOTH"] } } : {}),
-        },
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      });
-    }
-  }
 
   const childrenByParent = new Map<string, CategoryDTO[]>();
   const topLevel: Category[] = [];

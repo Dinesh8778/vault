@@ -1,4 +1,3 @@
-import { VAULT_SEED_TRIPS } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import type { CreateTripInput } from "@/lib/validation/trips";
 
@@ -19,27 +18,14 @@ function slugifyTripName(name: string): string {
 }
 
 /**
- * Ensures default imported trip names exist when the trips table is empty,
- * and returns all trips ordered cleanly by name.
+ * Returns all trips ordered cleanly by name. Read-only: default trips are seeded
+ * by prisma/seed.ts.
  */
 export async function listTrips(): Promise<TripDTO[]> {
-  let trips = await prisma.tripEvent.findMany({
+  return prisma.tripEvent.findMany({
     orderBy: [{ name: "asc" }],
     select: { id: true, slug: true, name: true },
   });
-
-  if (trips.length === 0) {
-    await prisma.tripEvent.createMany({
-      data: VAULT_SEED_TRIPS.map((t) => ({ slug: t.slug, name: t.name })),
-      skipDuplicates: true,
-    });
-    trips = await prisma.tripEvent.findMany({
-      orderBy: [{ name: "asc" }],
-      select: { id: true, slug: true, name: true },
-    });
-  }
-
-  return trips;
 }
 
 /**

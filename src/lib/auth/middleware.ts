@@ -2,10 +2,7 @@ import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { getRequiredSessionSecret } from "@/lib/env";
 import { handleServiceError, jsonNoStore } from "@/lib/api/responses";
-import { mobileAccessTokenPattern } from "@/lib/auth/mobile-tokens";
-import { verifyMobileAccess } from "@/services/mobile-auth.service";
 import {
-  extractTokenFromHeadersAndCookies,
   SESSION_COOKIE_NAME,
   type SessionPayload,
   verifySessionToken,
@@ -13,8 +10,7 @@ import {
 
 export type AuthContext = {
   session: SessionPayload;
-  source: "bearer" | "cookie";
-  mobile: boolean;
+  source: "cookie";
 };
 
 function parseCookieValue(cookieHeader: string | null, name: string): string | null {
@@ -36,8 +32,8 @@ function parseCookieValue(cookieHeader: string | null, name: string): string | n
 }
 
 /**
- * Authenticates an incoming Request from either an Authorization Bearer token
- * (for future native mobile clients) or the HTTP-only web session cookie.
+ * Authenticates an incoming Request strictly from the HTTP-only signed web session cookie.
+ * Authorization: Bearer headers are ignored and never authenticate any route.
  */
 export async function authenticateRequest(
   request: Request
@@ -58,12 +54,7 @@ export async function authenticateRequest(
   }
 
   const cookieToken = parseCookieValue(request.headers.get("cookie"), SESSION_COOKIE_NAME);
-  const extracted = extractTokenFromHeadersAndCookies({
-    authorizationHeader: request.headers.get("authorization"),
-    cookieToken,
-  });
-
-  if (!extracted) {
+  if (!cookieToken) {
     return {
       ok: false,
       status: 401,
@@ -72,10 +63,7 @@ export async function authenticateRequest(
     };
   }
 
-  const mobile = extracted.source === "bearer" && mobileAccessTokenPattern.test(extracted.token);
-  const verification = mobile
-    ? await verifyMobileAccess(extracted.token)
-    : await verifySessionToken(extracted.token, secret);
+  const verification = await verifySessionToken(cookieToken, secret);
   if (!verification.valid) {
     return {
       ok: false,
@@ -92,8 +80,7 @@ export async function authenticateRequest(
     ok: true,
     context: {
       session: verification.payload,
-      source: extracted.source,
-      mobile,
+      source: "cookie",
     },
   };
 }

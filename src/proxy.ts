@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mobileAccessTokenPattern } from "@/lib/auth/mobile-tokens";
 import {
-  extractTokenFromHeadersAndCookies,
   SESSION_COOKIE_NAME,
   verifySessionToken,
 } from "@/lib/auth/session";
@@ -10,8 +8,6 @@ const PUBLIC_PAGE_PATHS = new Set(["/login"]);
 const PUBLIC_API_PATHS = new Set([
   "/api/health",
   "/api/auth/login",
-  "/api/auth/mobile/refresh",
-  "/api/auth/mobile/logout",
 ]);
 
 function isStaticAsset(pathname: string): boolean {
@@ -37,10 +33,13 @@ export async function proxy(request: NextRequest) {
 
   const secret = process.env.VAULT_SESSION_SECRET ?? "";
   const cookieToken = request.cookies.get(SESSION_COOKIE_NAME)?.value ?? null;
-  const extracted = extractTokenFromHeadersAndCookies({
-    authorizationHeader: request.headers.get("authorization"),
-    cookieToken,
-  });
+
+  if (pathname === "/api/auth/mobile" || pathname.startsWith("/api/auth/mobile/")) {
+    return NextResponse.json(
+      { error: { code: "NOT_FOUND", message: "Not found." } },
+      { status: 404, headers: { "Cache-Control": "no-store" } }
+    );
+  }
 
   if (pathname.startsWith("/api/")) {
     if (PUBLIC_API_PATHS.has(pathname)) {
@@ -59,7 +58,7 @@ export async function proxy(request: NextRequest) {
       );
     }
 
-    if (!extracted) {
+    if (!cookieToken) {
       return NextResponse.json(
         {
           error: {
@@ -71,12 +70,7 @@ export async function proxy(request: NextRequest) {
       );
     }
 
-    // Private route handlers verify the database-backed credential in requireApiAuth.
-    if (extracted.source === "bearer" && mobileAccessTokenPattern.test(extracted.token)) {
-      return NextResponse.next();
-    }
-
-    const verification = await verifySessionToken(extracted.token, secret);
+    const verification = await verifySessionToken(cookieToken, secret);
     if (!verification.valid) {
       return NextResponse.json(
         {
